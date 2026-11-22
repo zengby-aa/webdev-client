@@ -1,6 +1,10 @@
 import Link from "next/link";
 
+const repositoryLinkClass = "text-blue-700 underline hover:text-blue-900";
+
 export default function Labs() {
+  const serverUrl = process.env.NEXT_PUBLIC_HTTP_SERVER;
+
   return (
     <div id="wd-labs">
       <h1>Labs</h1>
@@ -27,13 +31,30 @@ export default function Labs() {
           <Link href="/" id="wd-kambaz-link">Kambaz</Link>
         </li>
         <li>
-        <a
+          <a
             id="wd-github"
             href="https://github.com/zengby-aa/webdev-client"
-        >
-            GitHub Repository
-        </a>
+            className={repositoryLinkClass}
+          >
+            Next.js GitHub Repository
+          </a>
         </li>
+        <li>
+          <a
+            id="wd-server-github"
+            href="https://github.com/zengby-aa/webdev-server"
+            className={repositoryLinkClass}
+          >
+            Express GitHub Repository
+          </a>
+        </li>
+        {serverUrl && (
+          <li>
+            <a id="wd-server-url" href={serverUrl} className={repositoryLinkClass}>
+              Express Server
+            </a>
+          </li>
+        )}
       </ul>
     </div>
   );
