@@ -6,7 +6,7 @@ type Names = Pick<Person, "firstName" | "lastName">;
 type NewPerson = Names & { username: string; password: string };
 const api = axios.create({ withCredentials: true });
 const courseUsers = (cid: string) =>
-  `${process.env.NEXT_PUBLIC_HTTP_SERVER}/api/courses/${encodeURIComponent(cid)}/users`;
+  `/express-api/courses/${encodeURIComponent(cid)}/users`;
 
 export async function findUsers(cid: string) {
   const { data } = await api.get<Person[]>(courseUsers(cid));

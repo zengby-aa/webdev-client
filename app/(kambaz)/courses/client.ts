@@ -42,7 +42,8 @@ export const updateModule = async (module: Pick<CourseModule, "_id" | "name">) =
   );
   return data;
 };
-const USERS_API = `${HTTP_SERVER}/api/users`;
+const USERS_API = "/express-api/users";
+const SESSION_COURSES_API = "/express-api/courses";
 
 export const enrollIntoCourse = async (uid: string, cid: string) => {
   await axiosWithCredentials.post(`${USERS_API}/${encodeURIComponent(uid)}/courses/${encodeURIComponent(cid)}`);
@@ -84,13 +85,13 @@ export const createCourse = async (course: Course) => {
 };
 
 export const deleteCourse = async (courseId: string) => {
-  const { data } = await axiosWithCredentials.delete(`${COURSES_API}/${encodeURIComponent(courseId)}`);
+  const { data } = await axiosWithCredentials.delete(`${SESSION_COURSES_API}/${encodeURIComponent(courseId)}`);
   return data;
 };
 
 export const updateCourse = async (course: Course) => {
   const { data } = await axiosWithCredentials.put<Course>(
-    `${COURSES_API}/${encodeURIComponent(course._id)}`,
+    `${SESSION_COURSES_API}/${encodeURIComponent(course._id)}`,
     course,
   );
   return data;
