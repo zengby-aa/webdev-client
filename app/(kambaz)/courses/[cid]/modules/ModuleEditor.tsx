@@ -4,12 +4,16 @@ export default function ModuleEditor({
   moduleName,
   setModuleName,
   addModule,
+  saving,
+  saveError,
 }: {
   show: boolean;
   handleClose: () => void;
   moduleName: string;
   setModuleName: (name: string) => void;
-  addModule: () => void;
+  addModule: () => Promise<boolean>;
+  saving: boolean;
+  saveError: string;
 }) {
   if (!show) return null;
   return (
@@ -36,7 +40,9 @@ export default function ModuleEditor({
             onChange={(e) => setModuleName(e.target.value)}
             id="wd-add-module-name"
             placeholder="Module name"
+            disabled={saving}
           />
+          {saveError && <p role="alert">{saveError}</p>}
         </div>
         <div className="flex justify-end gap-2 border-t border-neutral-200 px-4 py-3">
           <button
@@ -49,9 +55,9 @@ export default function ModuleEditor({
           </button>
           <button
             type="button"
-            onClick={() => {
-              addModule();
-              handleClose();
+            disabled={saving || !moduleName.trim()}
+            onClick={async () => {
+              if (await addModule()) handleClose();
             }}
             className="rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white"
             id="wd-add-module-submit"

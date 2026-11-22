@@ -6,10 +6,16 @@ export default function ModulesControls({
   moduleName,
   setModuleName,
   addModule,
+  saving,
+  unavailable,
+  saveError,
 }: {
   moduleName: string;
   setModuleName: (title: string) => void;
-  addModule: () => void;
+  addModule: () => Promise<boolean>;
+  saving: boolean;
+  unavailable: boolean;
+  saveError: string;
 }) {
   const [show, setShow] = useState(false);
   const handleClose = () => setShow(false);
@@ -39,6 +45,7 @@ export default function ModulesControls({
         type="button"
         className="inline-flex items-center gap-1 rounded border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-medium text-white"
         id="wd-add-module-btn"
+        disabled={unavailable}
         onClick={handleShow}
       >
         <FaPlus /> Module
@@ -49,6 +56,8 @@ export default function ModulesControls({
         moduleName={moduleName}
         setModuleName={setModuleName}
         addModule={addModule}
+        saving={saving}
+        saveError={saveError}
       />
     </div>
   );

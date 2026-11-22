@@ -21,7 +21,7 @@ export default function Labs() {
           </Link>
         </li>
         <li>
-          <Link href="/labs/lab5">Lab 5: Next.js Routing</Link>
+          <Link href="/labs/lab5">Lab 5: REST APIs with Express</Link>
         </li>
         <li>
           <Link href="/" id="wd-kambaz-link">Kambaz</Link>
