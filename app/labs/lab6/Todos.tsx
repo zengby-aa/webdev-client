@@ -40,8 +40,8 @@ export default function Todos() {
   }
 
   return (
-    <section className="space-y-3 p-4">
-      <h1 className="text-2xl font-bold">Lab 6 todos (Mongoose CRUD)</h1>
+    <section className="space-y-3">
+      <h2 className="text-xl font-semibold">Todos (Mongoose CRUD)</h2>
       <fieldset disabled={busy} className="space-y-3">
         <div className="flex gap-2">
           <button className={button} onClick={() => run(() => load(false))}>Find all</button>
