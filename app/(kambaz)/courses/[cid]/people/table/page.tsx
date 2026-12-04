@@ -26,7 +26,7 @@ function CoursePeople({ cid, faculty }: { cid: string; faculty: boolean }) {
 
   useEffect(() => {
     let active = true;
-    client.findUsers(cid).then((users) => {
+    client.findUsersForCourse(cid).then((users) => {
       if (active) setEnrolled(users);
     }).catch(() => {
       if (active) setError("Sign in and enroll in this course to view its people.");
@@ -42,7 +42,7 @@ function CoursePeople({ cid, faculty }: { cid: string; faculty: boolean }) {
     try {
       await action();
       setEditing(null);
-      setEnrolled(await client.findUsers(cid));
+      setEnrolled(await client.findUsersForCourse(cid));
     } catch (error) {
       setError(isAxiosError<{ message?: string }>(error)
         ? error.response?.data?.message ?? "Unable to change the course roster."

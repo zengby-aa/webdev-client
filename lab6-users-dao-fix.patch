@@ -1,0 +1,54 @@
+--- a/Kambaz/Users/dao.ts
++++ b/Kambaz/Users/dao.ts
+@@ -1,21 +1,33 @@
+ import model from "./model";
+ import { v4 as uuidv4 } from "uuid";
++
++export type User = {
++  _id: string;
++  username: string;
++  password: string;
++  role: "STUDENT" | "FACULTY" | "ADMIN" | "USER" | "TA";
++  firstName?: string;
++  lastName?: string;
++  dob?: string;
++  email?: string;
++};
++
++export type UserUpdates = Partial<Pick<User, "username" | "password" | "firstName" | "lastName" | "dob" | "email">>;
++
+ export default function UsersDao() {
+-  const findAllUsers = () => model.find();
+-  const findUserById = (userId) => model.findById(userId);
+-  const findUserByUsername = (username) =>
+-    model.findOne({ username: username });
+-  const findUserByCredentials = (username, password) =>
+-    model.findOne({ username, password });
+-  const updateUser = (userId, user) =>
+-    model.updateOne({ _id: userId }, { $set: user });
+-  const deleteUser = (userId) => model.deleteOne({ _id: userId });
+-  const createUser = (user) => {
+-    const newUser = { ...user, _id: uuidv4() };
+-    return model.create(newUser);
++  const findAllUsers = () => model.find().lean().exec();
++  const findUserById = (id: string) => model.findById(id).lean().exec();
++  const findUserByUsername = (username: string) => model.findOne({ username }).lean().exec();
++  const findUserByCredentials = (username: string, password: string) =>
++    model.findOne({ username, password }).lean().exec();
++  const createUser = async (user: Pick<User, "username" | "password"> & Partial<User> & { loginId?: string }) => {
++    const document = await model.create({ ...user, _id: uuidv4() });
++    const { password, ...account } = document.toObject();
++    return account;
+   };
+-  return {
+-    createUser, findAllUsers, findUserById,
+-    findUserByUsername, findUserByCredentials, updateUser, deleteUser,
+-  };
+-}
+\ No newline at end of file
++  const updateUser = (id: string, changes: UserUpdates) =>
++    model.updateOne({ _id: id }, { $set: changes }, { runValidators: true }).exec();
++  const deleteUser = (id: string) => model.deleteOne({ _id: id }).exec();
++
++  return { findAllUsers, findUserById, findUserByUsername, findUserByCredentials, createUser, updateUser, deleteUser };
++}

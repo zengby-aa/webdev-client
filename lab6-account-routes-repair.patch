@@ -1,0 +1,234 @@
+--- a/Kambaz/Users/routes.ts
++++ b/Kambaz/Users/routes.ts
+@@ -1,26 +1,114 @@
+-import UsersDao from "./dao";
++import type { Express, Request, Response, NextFunction } from "express";
++import UsersDao, { type UserUpdates } from "./dao";
+ 
+-export default function UserRoutes(app) {
++type Account = Awaited<ReturnType<ReturnType<typeof UsersDao>["createUser"]>>;
++
++declare module "express-session" {
++  interface SessionData {
++    currentUser?: Account;
++  }
++}
++
++export default function UserRoutes(app: Express) {
+   const dao = UsersDao();
+-}
+-  const signup = async (req, res) => {
+-    const existing = await dao.findUserByUsername(req.body.username);
+-    if (existing) {
+-      res.status(400).json({ message: "Username already taken" });
++
++  const respondWithUser = (req: Request, res: Response, user: Account) => {
++    const account = user;
++    req.session.currentUser = account;
++    res.json(account);
++  };
++
++  const startSession = (req: Request, res: Response, next: NextFunction, user: Account) => {
++    req.session.regenerate((error) => {
++      if (error) return next(error);
++      respondWithUser(req, res, user);
++    });
++  };
++
++  const signup = async (req: Request, res: Response, next: NextFunction) => {
++    const { username, password } = req.body ?? {};
++    if (typeof username !== "string" || !username.trim() ||
++        typeof password !== "string" || !password) {
++      res.status(400).json({ message: "Username and password are required" });
+       return;
+     }
+-    const currentUser = await dao.createUser(req.body);
+-    req.session["currentUser"] = currentUser;
++    if (await dao.findUserByUsername(username)) {
++      res.status(400).json({ message: "Username already in use" });
++      return;
++    }
++    startSession(req, res, next, await dao.createUser({ username, password }));
++  };
++
++  const signin = async (req: Request, res: Response, next: NextFunction) => {
++    const { username, password } = req.body ?? {};
++    if (typeof username !== "string" || typeof password !== "string") {
++      res.sendStatus(401);
++      return;
++    }
++    const user = await dao.findUserByCredentials(username, password);
++    if (!user) {
++      res.status(401).json({ message: "Unable to login. Try again later." });
++      return;
++    }
++    startSession(req, res, next, user);
++  };
++
++  const signout = async (req: Request, res: Response, next: NextFunction) => {
++    req.session.destroy((error) => {
++      if (error) return next(error);
++      res.clearCookie("connect.sid");
++      res.sendStatus(200);
++    });
++  };
++
++  const profile = async (req: Request, res: Response) => {
++    const currentUser = req.session.currentUser;
++    if (!currentUser) {
++      res.sendStatus(401);
++      return;
++    }
+     res.json(currentUser);
+   };
+ 
+-  const signin = async (req, res) => {
+-    const { username, password } = req.body;
+-    const currentUser = await dao.findUserByCredentials(username, password);
+-    if (!currentUser) {
+-      res.status(401).json({ message: "Unable to login. Try again later." });
++  const updateUser = async (req: Request<{ userId: string }>, res: Response) => {
++    const { userId } = req.params;
++    const currentUser = req.session.currentUser;
++    if (!currentUser || currentUser._id !== userId) {
++      res.status(403).json({ message: "You can only update your own profile" });
+       return;
+     }
+-    req.session["currentUser"] = currentUser;
+-    res.json(currentUser);
+-  };
+\ No newline at end of file
++
++    const userUpdates: UserUpdates = {};
++    const fields = ["username", "password", "firstName", "lastName", "dob", "email"] as const;
++    for (const field of fields) {
++      const value = req.body?.[field];
++      if (value === undefined) continue;
++      if (typeof value !== "string" ||
++          ((field === "username" || field === "password") && !value.trim())) {
++        res.status(400).json({ message: "Invalid profile information" });
++        return;
++      }
++      userUpdates[field] = value;
++    }
++
++    if (userUpdates.username && userUpdates.username !== currentUser.username &&
++        await dao.findUserByUsername(userUpdates.username)) {
++      res.status(400).json({ message: "Username already in use" });
++      return;
++    }
++
++    await dao.updateUser(userId, userUpdates);
++    const user = await dao.findUserById(userId);
++    if (!user) {
++      res.sendStatus(404);
++      return;
++    }
++    respondWithUser(req, res, user);
++  };
++
++  app.put("/api/users/:userId", updateUser);
++  app.post("/api/users/signup", signup);
++  app.post("/api/users/signin", signin);
++  app.post("/api/users/signout", signout);
++  app.get("/api/users/profile", profile);
++}
+--- a/index.ts
++++ b/index.ts
+@@ -13,7 +13,7 @@
+ import AssignmentRoutes from "./Kambaz/Assignments/routes";
+ import EnrollmentRoutes from "./Kambaz/Enrollments/routes";
+ import PeopleRoutes from "./Kambaz/People/routes";
+-import UserRoutes from "./Kambaz/Users/routes";
++
+ 
+ const CONNECTION_STRING =
+   process.env.DATABASE_CONNECTION_STRING || "mongodb://127.0.0.1:27017/kambaz";
+@@ -53,4 +53,3 @@
+ Lab6Todos(app);
+ Hello(app);
+ app.listen(process.env.PORT || 4000);
+-UserRoutes(app);
+\ No newline at end of file
+--- a/Kambaz/Courses/routes.ts
++++ b/Kambaz/Courses/routes.ts
+@@ -3,10 +3,10 @@
+ export default function CourseRoutes(app, db) {
+   const dao = CoursesDao(db);
+   const enrollmentsDao = EnrollmentsDao(db);
+-  const findAllCourses = (req, res) => {
+-    res.json(dao.findAllCourses());
++  const findAllCourses = async (req, res) => {
++    res.json(await dao.findAllCourses());
+   };
+-  const findCoursesForEnrolledUser = (req, res) => {
++  const findCoursesForEnrolledUser = async (req, res) => {
+     let { userId } = req.params;
+     if (userId === "current") {
+       const currentUser = req.session["currentUser"];
+@@ -16,9 +16,9 @@
+       }
+       userId = currentUser._id;
+     }
+-    res.json(dao.findCoursesForEnrolledUser(userId));
++    res.json(await dao.findCoursesForEnrolledUser(userId));
+   };
+-  const createCourse = (req, res) => {
++  const createCourse = async (req, res) => {
+     const currentUser = req.session["currentUser"];
+     if (!currentUser) {
+       res.sendStatus(401);
+@@ -28,36 +28,36 @@
+       res.status(400).json({ message: "Course name is required" });
+       return;
+     }
+-    const newCourse = dao.createCourse(req.body);
+-    enrollmentsDao.enrollUserInCourse(currentUser._id, newCourse._id);
++    const newCourse = await dao.createCourse(req.body);
++    await enrollmentsDao.enrollUserInCourse(currentUser._id, newCourse._id);
+     res.json(newCourse);
+   };
+ 
+-  const requireEnrolledUser = (req, res, next) => {
++  const requireEnrolledUser = async (req, res, next) => {
+     const currentUser = req.session["currentUser"];
+     if (!currentUser) {
+       res.sendStatus(401);
+       return;
+     }
+     const { courseId } = req.params;
+-    if (!dao.findAllCourses().some((course) => course._id === courseId)) {
++    if (!(await dao.findAllCourses()).some((course) => course._id === courseId)) {
+       res.sendStatus(404);
+       return;
+     }
+-    if (!dao.findCoursesForEnrolledUser(currentUser._id).some((course) => course._id === courseId)) {
++    if (!(await dao.findCoursesForEnrolledUser(currentUser._id)).some((course) => course._id === courseId)) {
+       res.sendStatus(403);
+       return;
+     }
+     next();
+   };
+ 
+-  const deleteCourse = (req, res) => {
++  const deleteCourse = async (req, res) => {
+     const { courseId } = req.params;
+-    dao.deleteCourse(courseId);
++    await dao.deleteCourse(courseId);
+     res.sendStatus(200);
+   };
+ 
+-  const updateCourse = (req, res) => {
++  const updateCourse = async (req, res) => {
+     const { courseId } = req.params;
+     const updates = req.body;
+     if (!updates || typeof updates !== "object" || Array.isArray(updates) ||
+@@ -65,7 +65,7 @@
+       res.status(400).json({ message: "Invalid course updates" });
+       return;
+     }
+-    const course = dao.updateCourse(courseId, updates);
++    const course = await dao.updateCourse(courseId, updates);
+     res.json(course);
+   };
+ 

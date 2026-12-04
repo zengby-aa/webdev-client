@@ -71,14 +71,18 @@ export const fetchAllCourses = async () => {
   const { data } = await axios.get<Course[]>(COURSES_API);
   return data;
 };
+export const findCourseById = async (courseId: string) => {
+  const { data } = await axios.get<Course | null>(`${COURSES_API}/${encodeURIComponent(courseId)}`);
+  return data;
+};
 export const findMyCourses = async () => {
   const { data } = await axiosWithCredentials.get<Course[]>(`${USERS_API}/current/courses`);
   return data;
 };
 
-export const createCourse = async (course: Course) => {
+export const createCourse = async (course: unknown) => {
   const { data } = await axiosWithCredentials.post<Course>(
-    `${USERS_API}/current/courses`,
+    SESSION_COURSES_API,
     course,
   );
   return data;

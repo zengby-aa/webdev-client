@@ -1,0 +1,325 @@
+--- /dev/null
++++ b/Kambaz/Users/schema.ts
+@@ -0,0 +1,22 @@
++import mongoose from "mongoose";
++
++const userSchema = new mongoose.Schema({
++  _id: String,
++  username: { type: String, required: true, unique: true },
++  password: { type: String, required: true, select: false },
++  firstName: String,
++  lastName: String,
++  email: String,
++  dob: Date,
++  role: {
++    type: String,
++    enum: ["STUDENT", "FACULTY", "ADMIN", "USER", "TA"],
++    default: "USER",
++  },
++  loginId: String,
++  section: String,
++  lastActivity: Date,
++  totalActivity: String,
++}, { collection: "users" });
++
++export default userSchema;
+--- /dev/null
++++ b/Kambaz/Users/model.ts
+@@ -0,0 +1,4 @@
++import mongoose from "mongoose";
++import schema from "./schema";
++
++export default mongoose.model("UserModel", schema);
+--- a/Kambaz/Users/dao.ts
++++ b/Kambaz/Users/dao.ts
+@@ -1,10 +1,11 @@
++import model from "./model";
+ import { v4 as uuidv4 } from "uuid";
+ 
+ export type User = {
+   _id: string;
+   username: string;
+   password: string;
+-  role: string;
++  role: "STUDENT" | "FACULTY" | "ADMIN" | "USER" | "TA";
+   firstName?: string;
+   lastName?: string;
+   dob?: string;
+@@ -13,23 +14,20 @@
+ 
+ export type UserUpdates = Partial<Pick<User, "username" | "password" | "firstName" | "lastName" | "dob" | "email">>;
+ 
+-export default function UsersDao(db: { users: User[] }) {
++export default function UsersDao() {
++  const findAllUsers = () => model.find().lean().exec();
++  const findUserById = (id: string) => model.findById(id).lean().exec();
++  const findUserByUsername = (username: string) => model.findOne({ username }).lean().exec();
+   const findUserByCredentials = (username: string, password: string) =>
+-    db.users.find((user) => user.username === username && user.password === password);
+-  const findUserByUsername = (username: string) =>
+-    db.users.find((user) => user.username === username);
+-  const createUser = (credentials: Pick<User, "username" | "password">) => {
+-    const user = { ...credentials, _id: uuidv4(), role: "USER" };
+-    db.users.push(user);
+-    return user;
++    model.findOne({ username, password }).lean().exec();
++  const createUser = async (user: Pick<User, "username" | "password"> & Partial<User> & { loginId?: string }) => {
++    const document = await model.create({ ...user, _id: uuidv4() });
++    const { password, ...account } = document.toObject();
++    return account;
+   };
++  const updateUser = (id: string, changes: UserUpdates) =>
++    model.updateOne({ _id: id }, { $set: changes }, { runValidators: true }).exec();
++  const deleteUser = (id: string) => model.deleteOne({ _id: id }).exec();
+ 
+-  const findUserById = (userId: string) =>
+-    db.users.find((user) => user._id === userId);
+-
+-  const updateUser = (userId: string, user: UserUpdates) => {
+-    db.users = db.users.map((u) => (u._id === userId ? { ...u, ...user } : u));
+-  };
+-
+-  return { findUserByCredentials, findUserByUsername, createUser, findUserById, updateUser };
++  return { findAllUsers, findUserById, findUserByUsername, findUserByCredentials, createUser, updateUser, deleteUser };
+ }
+--- a/Kambaz/Users/routes.ts
++++ b/Kambaz/Users/routes.ts
+@@ -1,45 +1,51 @@
+ import type { Express, Request, Response, NextFunction } from "express";
+-import UsersDao, { type User, type UserUpdates } from "./dao";
++import UsersDao, { type UserUpdates } from "./dao";
++
++type Account = Awaited<ReturnType<ReturnType<typeof UsersDao>["createUser"]>>;
+ 
+ declare module "express-session" {
+   interface SessionData {
+-    currentUser?: Omit<User, "password">;
++    currentUser?: Account;
+   }
+ }
+ 
+-export default function UserRoutes(app: Express, db: { users: User[] }) {
+-  const dao = UsersDao(db);
++export default function UserRoutes(app: Express) {
++  const dao = UsersDao();
+ 
+-  const respondWithUser = (req: Request, res: Response, user: User) => {
+-    const { password: _password, ...account } = user;
++  const respondWithUser = (req: Request, res: Response, user: Account) => {
++    const account = user;
+     req.session.currentUser = account;
+     res.json(account);
+   };
+ 
+-  const startSession = (req: Request, res: Response, next: NextFunction, user: User) => {
++  const startSession = (req: Request, res: Response, next: NextFunction, user: Account) => {
+     req.session.regenerate((error) => {
+       if (error) return next(error);
+       respondWithUser(req, res, user);
+     });
+   };
+ 
+-  const signup = (req: Request, res: Response, next: NextFunction) => {
++  const signup = async (req: Request, res: Response, next: NextFunction) => {
+     const { username, password } = req.body ?? {};
+     if (typeof username !== "string" || !username.trim() ||
+         typeof password !== "string" || !password) {
+       res.status(400).json({ message: "Username and password are required" });
+       return;
+     }
+-    if (dao.findUserByUsername(username)) {
++    if (await dao.findUserByUsername(username)) {
+       res.status(400).json({ message: "Username already in use" });
+       return;
+     }
+-    startSession(req, res, next, dao.createUser({ username, password }));
++    startSession(req, res, next, await dao.createUser({ username, password }));
+   };
+ 
+-  const signin = (req: Request, res: Response, next: NextFunction) => {
++  const signin = async (req: Request, res: Response, next: NextFunction) => {
+     const { username, password } = req.body ?? {};
+-    const user = dao.findUserByCredentials(username, password);
++    if (typeof username !== "string" || typeof password !== "string") {
++      res.sendStatus(401);
++      return;
++    }
++    const user = await dao.findUserByCredentials(username, password);
+     if (!user) {
+       res.status(401).json({ message: "Unable to login. Try again later." });
+       return;
+@@ -64,7 +70,7 @@
+     res.json(currentUser);
+   };
+ 
+-  const updateUser = (req: Request<{ userId: string }>, res: Response) => {
++  const updateUser = async (req: Request<{ userId: string }>, res: Response) => {
+     const { userId } = req.params;
+     const currentUser = req.session.currentUser;
+     if (!currentUser || currentUser._id !== userId) {
+@@ -86,13 +92,13 @@
+     }
+ 
+     if (userUpdates.username && userUpdates.username !== currentUser.username &&
+-        dao.findUserByUsername(userUpdates.username)) {
++        await dao.findUserByUsername(userUpdates.username)) {
+       res.status(400).json({ message: "Username already in use" });
+       return;
+     }
+ 
+-    dao.updateUser(userId, userUpdates);
+-    const user = dao.findUserById(userId);
++    await dao.updateUser(userId, userUpdates);
++    const user = await dao.findUserById(userId);
+     if (!user) {
+       res.sendStatus(404);
+       return;
+--- a/index.ts
++++ b/index.ts
+@@ -41,7 +41,7 @@
+ }
+ app.use(session(sessionOptions));
+ app.use(express.json());
+-UserRoutes(app, db);
++UserRoutes(app);
+ CourseRoutes(app, db);
+ ModuleRoutes(app, db);
+ AssignmentRoutes(app, db);
+--- a/Kambaz/Enrollments/routes.ts
++++ b/Kambaz/Enrollments/routes.ts
+@@ -5,12 +5,12 @@
+ 
+ export default function EnrollmentRoutes(app: Express, db: typeof database) {
+   const enrollments = EnrollmentsDao(db);
+-  const users = UsersDao(db);
++  const users = UsersDao();
+ 
+   const changeEnrollment = (enroll: boolean) =>
+-    (req: Request<{ uid: string; cid: string }>, res: Response) => {
++    async (req: Request<{ uid: string; cid: string }>, res: Response) => {
+       const currentUser = req.session.currentUser;
+-      if (!currentUser || !users.findUserById(currentUser._id)) {
++      if (!currentUser || !(await users.findUserById(currentUser._id))) {
+         res.sendStatus(401);
+         return;
+       }
+--- a/Kambaz/People/routes.ts
++++ b/Kambaz/People/routes.ts
+@@ -1,25 +1,17 @@
+ import type { Express, Request, Response } from "express";
+-import { v4 as uuidv4 } from "uuid";
+ import type database from "../Database";
+ import EnrollmentsDao from "../Enrollments/dao";
+ import UsersDao from "../Users/dao";
+ 
+-type User = (typeof database.users)[number];
+-
+-function publicUser(user: User) {
+-  const { password: _password, ...account } = user;
+-  return account;
+-}
+-
+ export default function PeopleRoutes(app: Express, db: typeof database) {
+   const enrollments = EnrollmentsDao(db);
+-  const users = UsersDao(db);
++  const users = UsersDao();
+   const isEnrolled = (userId: string, courseId: string) =>
+     db.enrollments.some((item) => item.user === userId && item.course === courseId);
+ 
+-  function canManage(req: Request<{ courseId: string }>, res: Response) {
++  async function canManage(req: Request<{ courseId: string }>, res: Response) {
+     const currentUser = req.session.currentUser;
+-    const user = currentUser && users.findUserById(currentUser._id);
++    const user = currentUser && await users.findUserById(currentUser._id);
+     if (!user || user.role !== "FACULTY" || !isEnrolled(user._id, req.params.courseId)) {
+       res.sendStatus(user ? 403 : 401);
+       return false;
+@@ -27,17 +19,17 @@
+     return true;
+   }
+ 
+-  function findStudent(req: Request<{ courseId: string; userId: string }>, res: Response) {
++  async function findStudent(req: Request<{ courseId: string; userId: string }>, res: Response) {
+     const { userId, courseId } = req.params;
+-    const user = db.users.find((item) => item._id === userId && isEnrolled(item._id, courseId));
++    const user = isEnrolled(userId, courseId) && await users.findUserById(userId);
+     if (!user) res.sendStatus(404);
+     else if (user.role !== "STUDENT" && user.role !== "USER") res.sendStatus(403);
+     else return user;
+   }
+ 
+-  const list = (req: Request<{ courseId: string }>, res: Response) => {
++  const list = async (req: Request<{ courseId: string }>, res: Response) => {
+     const currentUser = req.session.currentUser;
+-    if (!currentUser || !users.findUserById(currentUser._id)) {
++    if (!currentUser || !(await users.findUserById(currentUser._id))) {
+       res.sendStatus(401);
+       return;
+     }
+@@ -45,48 +37,47 @@
+       res.sendStatus(403);
+       return;
+     }
+-    res.json(db.users.filter((user) => isEnrolled(user._id, req.params.courseId)).map(publicUser));
++    res.json((await users.findAllUsers()).filter((user) => isEnrolled(user._id, req.params.courseId)));
+   };
+ 
+-  const create = (req: Request<{ courseId: string }>, res: Response) => {
+-    if (!canManage(req, res)) return;
++  const create = async (req: Request<{ courseId: string }>, res: Response) => {
++    if (!(await canManage(req, res))) return;
+     const { username, password, firstName, lastName } = req.body ?? {};
+     if ([username, password, firstName, lastName].some((value) => typeof value !== "string" || !value.trim())) {
+       res.status(400).json({ message: "Username, password and names are required" });
+       return;
+     }
+-    if (users.findUserByUsername(username.trim())) {
++    if (await users.findUserByUsername(username.trim())) {
+       res.status(400).json({ message: "Username already in use" });
+       return;
+     }
+-    const user: User = {
+-      _id: uuidv4(), username: username.trim(), password, firstName: firstName.trim(),
++    const user = await users.createUser({
++      username: username.trim(), password, firstName: firstName.trim(),
+       lastName: lastName.trim(), role: "STUDENT", email: "", loginId: username.trim(),
+-      section: "", lastActivity: "", totalActivity: "",
+-    };
+-    db.users.push(user);
++    });
+     enrollments.enrollUserInCourse(user._id, req.params.courseId);
+-    res.json(publicUser(user));
++    res.json(user);
+   };
+ 
+-  const update = (req: Request<{ courseId: string; userId: string }>, res: Response) => {
+-    if (!canManage(req, res)) return;
+-    const user = findStudent(req, res);
++  const update = async (req: Request<{ courseId: string; userId: string }>, res: Response) => {
++    if (!(await canManage(req, res))) return;
++    const user = await findStudent(req, res);
+     if (!user) return;
+     const { firstName, lastName } = req.body ?? {};
+     if (typeof firstName !== "string" || !firstName.trim() || typeof lastName !== "string" || !lastName.trim()) {
+       res.status(400).json({ message: "First and last names are required" });
+       return;
+     }
+-    Object.assign(user, { firstName: firstName.trim(), lastName: lastName.trim() });
+-    res.json(publicUser(user));
++    const changes = { firstName: firstName.trim(), lastName: lastName.trim() };
++    await users.updateUser(user._id, changes);
++    res.json({ ...user, ...changes });
+   };
+ 
+-  const remove = (req: Request<{ courseId: string; userId: string }>, res: Response) => {
+-    if (!canManage(req, res)) return;
+-    const user = findStudent(req, res);
++  const remove = async (req: Request<{ courseId: string; userId: string }>, res: Response) => {
++    if (!(await canManage(req, res))) return;
++    const user = await findStudent(req, res);
+     if (!user) return;
+-    db.users = db.users.filter((item) => item._id !== user._id);
++    await users.deleteUser(user._id);
+     db.enrollments = db.enrollments.filter((item) => item.user !== user._id);
+     res.sendStatus(200);
+   };

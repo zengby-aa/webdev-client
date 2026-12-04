@@ -1,11 +1,12 @@
 "use client";
 
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { FaAlignJustify } from "react-icons/fa6";
 import CourseNavigation from "./Navigation";
 import Breadcrumb from "./Breadcrumb";
-import { useCoursesStore } from "../../store/coursesStore";
+import type { Course } from "../../store/coursesStore";
+import { findCourseById } from "../client";
 
 export default function CoursesLayout({
   children,
@@ -14,9 +15,18 @@ export default function CoursesLayout({
 }>) {
   const { cid } = useParams();
   const courseId = typeof cid === "string" ? cid : "";
-  const courses = useCoursesStore((state) => state.courses);
-  const course = courses.find((c) => c._id === courseId);
+  const [course, setCourse] = useState<Course | null>(null);
   const [showCourseNav, setShowCourseNav] = useState(true);
+  useEffect(() => {
+    if (!courseId) return;
+    let active = true;
+    findCourseById(courseId).then((found) => {
+      if (active) setCourse(found);
+    }).catch(() => {
+      if (active) setCourse(null);
+    });
+    return () => { active = false; };
+  }, [courseId]);
 
   return (
     <div id="wd-courses">
@@ -26,7 +36,7 @@ export default function CoursesLayout({
           onClick={() => setShowCourseNav(!showCourseNav)}
           title="Toggle course navigation"
         />
-        <Breadcrumb course={course} />
+        <Breadcrumb course={course?._id === courseId ? course : undefined} />
       </h2>
       <hr className="my-3" />
       <div className="flex gap-4">

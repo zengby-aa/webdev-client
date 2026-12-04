@@ -1,9 +1,9 @@
 "use client";
 
 import { create } from "zustand";
-import coursesJson from "../database/courses.json";
+import type coursesJson from "../database/courses.json";
 
-export type Course = (typeof coursesJson)[number];
+export type Course = (typeof coursesJson)[number] & { ownerId?: string };
 
 const emptyCourse: Course = {
   _id: "0",
@@ -27,7 +27,7 @@ type CoursesStore = {
 };
 
 export const useCoursesStore = create<CoursesStore>((set) => ({
-  courses: coursesJson,
+  courses: [],
   setCourses: (courses) => set({ courses }),
   addCourse: (course) =>
     set((state) => ({

@@ -8,7 +8,7 @@ const api = axios.create({ withCredentials: true });
 const courseUsers = (cid: string) =>
   `/express-api/courses/${encodeURIComponent(cid)}/users`;
 
-export async function findUsers(cid: string) {
+export async function findUsersForCourse(cid: string) {
   const { data } = await api.get<Person[]>(courseUsers(cid));
   return data;
 }
