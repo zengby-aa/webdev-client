@@ -39,7 +39,7 @@ export default function Signin() {
     }}>
       <h3>Sign in</h3>
       <input
-        placeholder="username"
+        placeholder="Username or Login ID"
         className="wd-username"
         aria-label="username"
         autoComplete="username"
