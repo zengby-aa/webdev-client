@@ -93,3 +93,25 @@
 .pz-compose { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .45rem; align-items: center; }
 .pz-compose button { white-space: nowrap; }
 .pz-list summary { background: #e8f0fa; padding: .3rem .5rem; border-radius: .25rem; font-size: .82rem; }
+
+.pz-signin {
+  position: relative;
+  width: min(100%, 25rem);
+  margin-top: 1rem;
+}
+.pz .pz-signin > summary {
+  width: fit-content;
+  padding: .55rem .95rem;
+  border-radius: 1.25rem;
+  background: var(--accent);
+  color: white;
+}
+.pz-signin .wd-signin-card {
+  margin: .65rem 0 0;
+  border-color: var(--edge);
+}
+.pz-signin #wd-signin-btn {
+  background: var(--accent);
+  color: white;
+}
+.pz-signin #wd-signup-link { color: var(--accent); }

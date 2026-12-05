@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import SignInForm from "../../../account/SignInForm";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { RichContent, RichEditor, hasText, richText } from "./RichText";
@@ -35,10 +35,12 @@ const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((ite
 
 export default function PazzaPage() {
   const { cid } = useParams<{ cid: string }>();
-  return <Pazza key={cid} cid={cid} />;
+  const [loginCount, setLoginCount] = useState(0);
+  return <Pazza key={cid + ":" + loginCount} cid={cid} onSignedIn={() => setLoginCount((count) => count + 1)} />;
 }
 
-function Pazza({ cid }: { cid: string }) {
+function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [board, setBoard] = useState<Board>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,6 +54,10 @@ function Pazza({ cid }: { cid: string }) {
   useEffect(() => {
     const controller = new AbortController();
     fetch(url, { signal: controller.signal }).then(async (response) => {
+      if (response.status === 401) {
+        setNeedsSignIn(true);
+        return;
+      }
       const data = await response.json();
       if (!response.ok) throw new Error(data.message);
       setBoard(data);
@@ -78,7 +84,14 @@ function Pazza({ cid }: { cid: string }) {
     } finally { setBusy(false); }
   };
 
-  if (!board) return <section className="pz"><h1>Pazza</h1><p role={error ? "alert" : "status"}>{error || "Loading course discussions…"}</p>{error && <Link href="/account/signin">Sign in</Link>}</section>;
+  if (needsSignIn) return <section className="pz">
+    <header className="pz-header"><h1>Pazza</h1></header>
+    <details className="pz-signin">
+      <summary>Sign in</summary>
+      <SignInForm onSignedIn={onSignedIn} />
+    </details>
+  </section>;
+  if (!board) return <section className="pz"><h1>Pazza</h1><p role={error ? "alert" : "status"}>{error || "Loading course discussions…"}</p></section>;
   const post = board.posts.find((item) => item.id === selected);
   const term = query.trim().toLowerCase();
   const filtered = board.posts.filter((item) =>
