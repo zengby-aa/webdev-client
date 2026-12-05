@@ -33,38 +33,26 @@ export default function Signin() {
   };
 
   return (
-    <form id="wd-signin-screen" onSubmit={(event) => {
+    <form id="wd-signin-screen" className="wd-signin-card" onSubmit={(event) => {
       event.preventDefault();
       if (!pending) void signin();
     }}>
-      <h3>Sign in</h3>
-      <input
-        placeholder="Username or Login ID"
-        className="wd-username"
-        aria-label="username"
-        autoComplete="username"
+      <h1>Sign in to Kambaz</h1>
+      <label htmlFor="wd-signin-username">Username or Login ID</label>
+      <input id="wd-signin-username" className="wd-username" autoComplete="username" required
         value={credentials.username}
         onChange={(event) => setCredentials({ ...credentials, username: event.target.value })}
-      />{" "}
-      <br />
-      <input
-        placeholder="password"
-        type="password"
-        className="wd-password"
-        aria-label="password"
-        autoComplete="current-password"
+      />
+      <label htmlFor="wd-signin-password">Password</label>
+      <input id="wd-signin-password" type="password" className="wd-password" autoComplete="current-password" required
         value={credentials.password}
         onChange={(event) => setCredentials({ ...credentials, password: event.target.value })}
-      />{" "}
-      <br />
-      <button type="submit" id="wd-signin-btn" disabled={pending}>
-        Sign in
-      </button>{" "}
+      />
       {error && <p role="alert">{error}</p>}
-      <br />
-      <Link href="/account/signup" id="wd-signup-link">
-        Sign up
-      </Link>
+      <button type="submit" id="wd-signin-btn" disabled={pending}>
+        {pending ? "Signing in…" : "Sign in"}
+      </button>
+      <Link href="/account/signup" id="wd-signup-link">Sign up</Link>
     </form>
   );
 }

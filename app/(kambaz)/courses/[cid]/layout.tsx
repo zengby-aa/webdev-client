@@ -39,9 +39,9 @@ export default function CoursesLayout({
         <Breadcrumb course={course?._id === courseId ? course : undefined} />
       </h2>
       <hr className="my-3" />
-      <div className="flex gap-4">
+      <div className="flex flex-col gap-4 md:flex-row">
         {showCourseNav ? (
-          <div className="hidden w-[140px] shrink-0 md:block">
+          <div className="min-w-0 md:w-[140px] md:shrink-0">
             <CourseNavigation cid={courseId} />
           </div>
         ) : null}

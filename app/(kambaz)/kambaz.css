@@ -79,3 +79,35 @@
   border-left: 3px solid black !important;
   font-weight: 600;
 }
+.wd-signin-card {
+  display: grid;
+  max-width: 27rem;
+  margin: clamp(1rem, 6vw, 5rem) auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid #d7e2df;
+  border-radius: .85rem;
+  background: #fff;
+  box-shadow: 0 8px 24px #18312c0d;
+}
+.wd-signin-card h1 { font-size: 1.55rem; font-weight: 700; margin-bottom: 1.25rem; }
+.wd-signin-card label { font-size: .9rem; font-weight: 650; margin-bottom: .3rem; }
+.wd-signin-card input { width: 100%; border: 1px solid #8ca29b; border-radius: .4rem; padding: .65rem .75rem; margin-bottom: 1rem; }
+.wd-signin-card button { background: #155c4d; color: white; padding: .65rem; border-radius: .4rem; font-weight: 650; cursor: pointer; }
+.wd-signin-card button:disabled { opacity: .6; cursor: wait; }
+.wd-signin-card a { justify-self: center; text-decoration: underline; margin-top: .85rem; color: #155c4d; }
+.wd-signin-card [role=alert] { color: #932121; margin-bottom: .8rem; }
+.wd-signin-card :focus-visible { outline: 2px solid #287e71; outline-offset: 2px; }
+
+@media (max-width: 767px) {
+  #wd-courses-navigation {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  #wd-courses-navigation > .list-group-item {
+    border-left: 0 !important;
+    border-bottom: 2px solid transparent;
+  }
+  #wd-courses-navigation > .list-group-item.active {
+    border-bottom-color: currentColor;
+  }
+}

@@ -46,3 +46,14 @@ export function RichContent({ value }: { value: string }) {
   try { return <div className="pz-rich">{renderNode(JSON.parse(value))}</div>; }
   catch { return <p className="pz-plain">{value}</p>; }
 }
+
+export function richText(value: string): string {
+  function plain(node: RichNode): string {
+    if (!node || typeof node !== "object") return "";
+    if (typeof node.text === "string") return node.text;
+    if (!Array.isArray(node.content)) return "";
+    return node.content.map(plain).join(node.type === "paragraph" ? "" : " ");
+  }
+  try { return plain(JSON.parse(value)); }
+  catch { return value; }
+}

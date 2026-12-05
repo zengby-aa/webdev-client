@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { RichContent, RichEditor, hasText } from "./RichText";
+import { RichContent, RichEditor, hasText, richText } from "./RichText";
 import "./pazza.css";
 
 type Member = { id: string; name: string; instructor: boolean };
@@ -12,6 +12,24 @@ type Reply = { id: string; parent: string; kind: string; author: string; name: s
 type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; audience: string[]; folders: string[]; date: string; views: number; unread: boolean; replies: Reply[] };
 type Board = { user: Member; course: string; members: Member[]; folders: Folder[]; posts: Post[] };
 type Send = (command: Record<string, unknown>) => Promise<Board | null>;
+function postGroup(value: string) {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  const monday = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate() - ((day.getDay() + 6) % 7));
+  const start = monday(date);
+  const lastWeek = monday(today);
+  lastWeek.setDate(lastWeek.getDate() - 7);
+  if (+start === +lastWeek) return "Last Week";
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const short = (day: Date) => day.toLocaleDateString(undefined, { month: "numeric", day: "numeric" });
+  return short(start) + " – " + short(end) + " (" + end.getFullYear() + ")";
+}
+
 const stamp = (date: string) => new Date(date).toLocaleString();
 const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
 
@@ -65,9 +83,9 @@ function Pazza({ cid }: { cid: string }) {
   const term = query.trim().toLowerCase();
   const filtered = board.posts.filter((item) =>
     (!folder || item.folders.includes(folder)) &&
-    (!term || (item.title + " " + item.body).toLowerCase().includes(term)),
+    (!term || (item.title + " " + richText(item.body)).toLowerCase().includes(term)),
   );
-  const groups = Map.groupBy(filtered, (item) => new Date(item.date).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }));
+  const groups = Map.groupBy(filtered, (item) => postGroup(item.date));
   const answers = board.posts.flatMap((item) => item.replies.filter((reply) => reply.kind === "answer"));
   const stats = [
     ["Unread posts", board.posts.filter((item) => item.unread).length],
@@ -89,12 +107,12 @@ function Pazza({ cid }: { cid: string }) {
   return <section className="pz" aria-busy={busy}>
     <div className="pz-sticky">
       <header className="pz-header">
-        <div><h1>Pazza</h1><span>{board.course}</span></div>
+        <div className="pz-brand"><h1>Pazza</h1><span>{board.course}</span></div>
         <nav aria-label="Pazza views">
           <button aria-pressed={!manage} onClick={() => { setMode("view"); setSelected(""); }}>Q&amp;A</button>
           {board.user.instructor && <button aria-pressed={manage} onClick={() => setMode("manage")}>Manage Class</button>}
         </nav>
-        <span>{board.user.name}</span>
+        <span className="pz-user">{board.user.name}</span>
       </header>
       {!manage && <div className="pz-folders" aria-label="Filter by folder">
         <button aria-pressed={!folder} onClick={() => setFolder("")}>All folders</button>
@@ -103,30 +121,32 @@ function Pazza({ cid }: { cid: string }) {
     </div>
     {error && <p className="pz-error" role="alert">{error}</p>}
     {manage ? <ManageFolders folders={board.folders} send={send} busy={busy} /> : <>
-      <div className="pz-toolbar">
-        <button aria-expanded={sidebar} onClick={() => setSidebar(!sidebar)}>{sidebar ? "◀ Hide posts" : "▶ Show posts"}</button>
-        <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>
-        <button onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
-      </div>
       <div className={sidebar ? "pz-layout" : "pz-layout pz-wide"}>
-        {sidebar && <aside className="pz-feed">
-          <label>Search posts<input type="search" placeholder="Search titles or details" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-          {!filtered.length && <p>No matching posts.</p>}
-          {[...groups].map(([day, items]) => <details key={day} open>
-            <summary>{day}</summary>
-            {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
-              <strong>{item.title}</strong><small>{item.instructor ? "Instructor" : "Student"} · {new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}{item.unread && " · Unread"}</small>
-              <div className="pz-snippet"><RichContent value={item.body} /></div>
-            </button>)}
-          </details>)}
-        </aside>}
+        <aside className="pz-feed" aria-label="Post list">
+          <div className="pz-toolbar">
+            <button aria-expanded={sidebar} aria-controls="pazza-posts" onClick={() => setSidebar(!sidebar)}>{sidebar ? "◀ Hide posts" : "▶ Show posts"}</button>
+            {sidebar && <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>}
+          </div>
+          {sidebar && <div className="pz-list" id="pazza-posts">
+            <label>Search posts<input type="search" placeholder="Search titles or details" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+            <button className="pz-overview" onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
+            {!filtered.length && <p>No matching posts.</p>}
+            {[...groups].map(([day, items]) => <details key={day} open>
+              <summary>{day}</summary>
+              {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
+                <strong>{item.title}</strong><small>{item.instructor ? "Instructor" : "Student"} · {new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}{item.unread && " · Unread"}</small>
+                <span className="pz-snippet">{richText(item.body)}</span>
+              </button>)}
+            </details>)}
+          </div>}
+        </aside>
         <div className="pz-panel">
           {mode === "new" || (mode === "edit" && post) ? <PostForm key={mode + selected} board={board} post={mode === "edit" ? post : undefined} busy={busy}
             manage={() => setMode("manage")} close={() => { setSelected(""); setMode("view"); }}
             save={async (fields) => {
               const data = await send({ ...fields, action: mode === "edit" ? "post:edit" : "post:add", id: selected });
               if (data) {
-                if (mode === "new") { setSelected(data.posts[0]?.id ?? ""); setFolder(""); setQuery(""); }
+                if (mode === "new") { setSelected(data.posts[0]?.id ?? ""); setFolder(""); setQuery(""); setSidebar(true); }
                 setMode("view");
               }
             }} /> : post ? <article key={post.id}>
