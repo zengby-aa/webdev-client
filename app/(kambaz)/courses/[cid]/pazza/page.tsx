@@ -1,0 +1,292 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { RichContent, RichEditor, hasText } from "./RichText";
+import "./pazza.css";
+
+type Member = { id: string; name: string; instructor: boolean };
+type Folder = { id: string; name: string };
+type Reply = { id: string; parent: string; kind: string; author: string; name: string; instructor: boolean; body: string; date: string; resolved: boolean };
+type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; audience: string[]; folders: string[]; date: string; views: number; unread: boolean; replies: Reply[] };
+type Board = { user: Member; course: string; members: Member[]; folders: Folder[]; posts: Post[] };
+type Send = (command: Record<string, unknown>) => Promise<Board | null>;
+const stamp = (date: string) => new Date(date).toLocaleString();
+const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+
+export default function PazzaPage() {
+  const { cid } = useParams<{ cid: string }>();
+  return <Pazza key={cid} cid={cid} />;
+}
+
+function Pazza({ cid }: { cid: string }) {
+  const [board, setBoard] = useState<Board>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [folder, setFolder] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState("");
+  const [mode, setMode] = useState("view");
+  const [sidebar, setSidebar] = useState(true);
+  const url = '/express-api/courses/' + encodeURIComponent(cid) + '/pazza';
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(url, { signal: controller.signal }).then(async (response) => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message);
+      setBoard(data);
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setError(failure.message || "Could not load Pazza.");
+    });
+    return () => controller.abort();
+  }, [url]);
+
+  const send: Send = async (command) => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(url, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message);
+      setBoard(data);
+      return data;
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not save changes.");
+      return null;
+    } finally { setBusy(false); }
+  };
+
+  if (!board) return <section className="pz"><h1>Pazza</h1><p role={error ? "alert" : "status"}>{error || "Loading course discussions…"}</p>{error && <Link href="/account/signin">Sign in</Link>}</section>;
+  const post = board.posts.find((item) => item.id === selected);
+  const term = query.trim().toLowerCase();
+  const filtered = board.posts.filter((item) =>
+    (!folder || item.folders.includes(folder)) &&
+    (!term || (item.title + " " + item.body).toLowerCase().includes(term)),
+  );
+  const groups = Map.groupBy(filtered, (item) => new Date(item.date).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }));
+  const answers = board.posts.flatMap((item) => item.replies.filter((reply) => reply.kind === "answer"));
+  const stats = [
+    ["Unread posts", board.posts.filter((item) => item.unread).length],
+    ["Unanswered questions", board.posts.filter((item) => item.type === "question" && !item.replies.some((reply) => reply.kind === "answer")).length],
+    ["Total posts", board.posts.length],
+    ["Instructor responses", answers.filter((reply) => reply.instructor).length],
+    ["Student responses", answers.filter((reply) => !reply.instructor).length],
+    ["Enrolled students", board.members.filter((member) => !member.instructor).length],
+  ] as const;
+  const canEdit = (author: string) => board.user.instructor || board.user.id === author;
+  const manage = mode === "manage" && board.user.instructor;
+
+  function openPost(item: Post) {
+    setSelected(item.id);
+    setMode("view");
+    if (item.unread) void send({ action: "post:view", id: item.id });
+  }
+
+  return <section className="pz" aria-busy={busy}>
+    <div className="pz-sticky">
+      <header className="pz-header">
+        <div><h1>Pazza</h1><span>{board.course}</span></div>
+        <nav aria-label="Pazza views">
+          <button aria-pressed={!manage} onClick={() => { setMode("view"); setSelected(""); }}>Q&amp;A</button>
+          {board.user.instructor && <button aria-pressed={manage} onClick={() => setMode("manage")}>Manage Class</button>}
+        </nav>
+        <span>{board.user.name}</span>
+      </header>
+      {!manage && <div className="pz-folders" aria-label="Filter by folder">
+        <button aria-pressed={!folder} onClick={() => setFolder("")}>All folders</button>
+        {board.folders.map((item) => <button key={item.id} aria-pressed={folder === item.id} onClick={() => setFolder(item.id)}>{item.name}</button>)}
+      </div>}
+    </div>
+    {error && <p className="pz-error" role="alert">{error}</p>}
+    {manage ? <ManageFolders folders={board.folders} send={send} busy={busy} /> : <>
+      <div className="pz-toolbar">
+        <button aria-expanded={sidebar} onClick={() => setSidebar(!sidebar)}>{sidebar ? "◀ Hide posts" : "▶ Show posts"}</button>
+        <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>
+        <button onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
+      </div>
+      <div className={sidebar ? "pz-layout" : "pz-layout pz-wide"}>
+        {sidebar && <aside className="pz-feed">
+          <label>Search posts<input type="search" placeholder="Search titles or details" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          {!filtered.length && <p>No matching posts.</p>}
+          {[...groups].map(([day, items]) => <details key={day} open>
+            <summary>{day}</summary>
+            {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
+              <strong>{item.title}</strong><small>{item.instructor ? "Instructor" : "Student"} · {new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}{item.unread && " · Unread"}</small>
+              <div className="pz-snippet"><RichContent value={item.body} /></div>
+            </button>)}
+          </details>)}
+        </aside>}
+        <div className="pz-panel">
+          {mode === "new" || (mode === "edit" && post) ? <PostForm key={mode + selected} board={board} post={mode === "edit" ? post : undefined} busy={busy}
+            manage={() => setMode("manage")} close={() => { setSelected(""); setMode("view"); }}
+            save={async (fields) => {
+              const data = await send({ ...fields, action: mode === "edit" ? "post:edit" : "post:add", id: selected });
+              if (data) {
+                if (mode === "new") { setSelected(data.posts[0]?.id ?? ""); setFolder(""); setQuery(""); }
+                setMode("view");
+              }
+            }} /> : post ? <article key={post.id}>
+              <div className="pz-line"><span className="pz-type">{post.type}</span><span>{post.views} {post.views === 1 ? "view" : "views"}</span>{post.audience.length > 0 && <span>Private post</span>}</div>
+              <h2>{post.title}</h2>
+              <p className="pz-meta">{post.name} · {stamp(post.date)} · {board.folders.filter((item) => post.folders.includes(item.id)).map((item) => item.name).join(", ")}</p>
+              <RichContent value={post.body} />
+              {canEdit(post.author) && <EntryActions edit={() => setMode("edit")} remove={async () => {
+                if (window.confirm("Delete this post and its replies?") && await send({ action: "post:delete", id: post.id })) setSelected("");
+              }} />}
+              {post.type === "question" && [false, true].map((instructor) => {
+                const matching = post.replies.filter((item) => item.kind === "answer" && item.instructor === instructor);
+                return <section className="pz-section" key={String(instructor)}>
+                  <h3>{instructor ? "Instructor’s Answers" : "Student’s Answers"}</h3>
+                  {matching.map((item) => <ReplyEntry key={item.id} item={item} post={post} canEdit={canEdit} send={send} busy={busy} />)}
+                  {!matching.length && (board.user.instructor === instructor ? <ResponseForm rich label="Write an answer" busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "answer", body })} /> : <p>No answers yet.</p>)}
+                </section>;
+              })}
+              <section className="pz-section">
+                <h3>Follow-up Discussion</h3>
+                {post.replies.filter((item) => item.kind === "discussion").map((item) =>
+                  <ReplyEntry key={item.id} item={item} post={post} canEdit={canEdit} send={send} busy={busy} />)}
+                <ResponseForm label="Start a new follow-up discussion" busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "discussion", body })} />
+              </section>
+            </article> : <>
+              <h2>Class at a Glance</h2>
+              <dl className="pz-stats">{stats.map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
+            </>}
+        </div>
+      </div>
+    </>}
+  </section>;
+}
+
+function PostForm({ board, post, busy, close, manage, save }: {
+  board: Board; post?: Post; busy: boolean; close: () => void; manage: () => void; save: (fields: Record<string, unknown>) => Promise<void>;
+}) {
+  const [type, setType] = useState(post?.type ?? "question");
+  const [title, setTitle] = useState(post?.title ?? "");
+  const [body, setBody] = useState(post?.body ?? "");
+  const [folders, setFolders] = useState(post?.folders ?? []);
+  const [audience, setAudience] = useState(post?.audience ?? []);
+  const [privatePost, setPrivatePost] = useState(Boolean(post?.audience.length));
+  const [submitted, setSubmitted] = useState(false);
+  const recipients = [{ id: "@instructors", name: "Instructors", instructor: true }, ...board.members];
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (!title.trim() || !hasText(body) || !folders.length || (privatePost && !audience.length)) return;
+    await save({ title, body, folders, audience, private: privatePost, type });
+  }
+  return <form className="pz-form" onSubmit={submit}>
+    <h2>{post ? "Edit Post" : "New Post"}</h2>
+    <div className="pz-line">
+      {["question", "note"].map((item) => <button key={item} type="button" aria-pressed={type === item} onClick={() => setType(item)}>{item === "question" ? "Question" : "Note"}</button>)}
+    </div>
+    <label>Post To<select value={privatePost ? "private" : "class"} onChange={(event) => setPrivatePost(event.target.value === "private")}>
+      <option value="class">Entire Class</option><option value="private">Individual Students/Instructors</option>
+    </select></label>
+    {privatePost && <fieldset><legend>Recipients</legend>
+      <div className="pz-options">{recipients.map((item) => <label key={item.id}><input type="checkbox" checked={audience.includes(item.id)} onChange={() => setAudience(toggle(audience, item.id))} /> {item.name}</label>)}</div>
+      {submitted && !audience.length && <p role="alert">Select at least one recipient.</p>}
+    </fieldset>}
+    <fieldset><legend>Select Folders</legend>
+      <div className="pz-options">{board.folders.map((item) => <label key={item.id}><input type="checkbox" checked={folders.includes(item.id)} onChange={() => setFolders(toggle(folders, item.id))} /> {item.name}</label>)}</div>
+      {board.user.instructor && <button type="button" onClick={manage}>Manage folders</button>}
+      {submitted && !folders.length && <p role="alert">Select at least one folder.</p>}
+    </fieldset>
+    <label>Summary<input maxLength={100} value={title} placeholder="Give your post a short title" onChange={(event) => setTitle(event.target.value)} /></label>
+    {submitted && !title.trim() && <p role="alert">Enter a summary.</p>}
+    <fieldset><legend>Details</legend><RichEditor initial={post?.body ?? ""} change={setBody} /></fieldset>
+    {submitted && !hasText(body) && <p role="alert">Enter details for your post.</p>}
+    <div className="pz-line">
+      <button className="pz-primary" disabled={busy}>{post ? "Save Changes" : type === "note" ? "Post My Note" : "Post My Question"}</button>
+      <button type="button" onClick={close}>Cancel</button>
+    </div>
+  </form>;
+}
+
+function EntryActions({ edit, remove }: { edit: () => void; remove: () => void }) {
+  return <div className="pz-line pz-actions">
+    <button onClick={edit}>Edit</button>
+    <details><summary>Actions</summary><div className="pz-line"><button onClick={edit}>Edit</button><button onClick={remove}>Delete</button></div></details>
+  </div>;
+}
+
+function ResponseForm({ rich = false, label, initial = "", busy, save, cancel }: {
+  rich?: boolean; label: string; initial?: string; busy: boolean; save: (body: string) => Promise<boolean>; cancel?: () => void;
+}) {
+  const [body, setBody] = useState(initial);
+  const [version, setVersion] = useState(0);
+  return <form className="pz-response" onSubmit={async (event) => {
+    event.preventDefault();
+    if (await save(body)) { setBody(""); setVersion(version + 1); }
+  }}>
+    {rich ? <fieldset><legend>{label}</legend><RichEditor key={version} initial={version ? "" : initial} change={setBody} /></fieldset> :
+      <label>{label}<textarea value={body} placeholder={label} onChange={(event) => setBody(event.target.value)} maxLength={24000} /></label>}
+    <div className="pz-line">
+      <button disabled={busy || !(rich ? hasText(body) : body.trim())}>{cancel ? "Save" : "Post"}</button>
+      {cancel && <button type="button" onClick={cancel}>Cancel</button>}
+    </div>
+  </form>;
+}
+
+function ReplyEntry({ item, post, send, canEdit, busy, depth = 0 }: {
+  item: Reply; post: Post; send: Send; canEdit: (author: string) => boolean; busy: boolean; depth?: number;
+}) {
+  const [edit, setEdit] = useState(false);
+  const [replying, setReplying] = useState(false);
+  const mutate = (action: string, fields = {}) => send({ ...fields, action, id: post.id, replyId: item.id });
+  return <div className={depth ? "pz-reply pz-nested" : "pz-reply"}>
+    <p className="pz-meta">{item.name} · {stamp(item.date)}</p>
+    {edit ? <ResponseForm label="Edit response" initial={item.body} rich={item.kind === "answer"} busy={busy} cancel={() => setEdit(false)}
+      save={async (body) => { if (!await mutate("reply:edit", { body })) return false; setEdit(false); return true; }} /> :
+      item.kind === "answer" ? <RichContent value={item.body} /> : <p className="pz-plain">{item.body}</p>}
+    {item.kind === "discussion" && <div className="pz-line">
+      <strong>{item.resolved ? "Resolved" : "Unresolved"}</strong>
+      {canEdit(item.author) && <button disabled={busy} onClick={() => void mutate("reply:resolve")}>{item.resolved ? "Mark Unresolved" : "Mark Resolved"}</button>}
+    </div>}
+    {canEdit(item.author) && <EntryActions edit={() => setEdit(true)} remove={() => {
+      if (window.confirm("Delete this response and its nested replies?")) void mutate("reply:delete");
+    }} />}
+    {item.kind !== "answer" && <>
+      {replying ? <ResponseForm label="Reply" busy={busy} cancel={() => setReplying(false)} save={async (body) => {
+        if (!await send({ action: "reply:add", id: post.id, kind: "reply", parent: item.id, body })) return false;
+        setReplying(false); return true;
+      }} /> : <button onClick={() => setReplying(true)}>Reply</button>}
+      {post.replies.filter((child) => child.parent === item.id).map((child) =>
+        <ReplyEntry key={child.id} item={child} post={post} send={send} canEdit={canEdit} busy={busy} depth={depth + 1} />)}
+    </>}
+  </div>;
+}
+
+function ManageFolders({ folders, send, busy }: { folders: Folder[]; send: Send; busy: boolean }) {
+  const [name, setName] = useState("");
+  const [ids, setIds] = useState<string[]>([]);
+  const [editing, setEditing] = useState("");
+  const [draft, setDraft] = useState("");
+  return <section className="pz-panel">
+    <h2>Manage Class</h2><h3>Manage Folders</h3>
+    <form className="pz-line" onSubmit={async (event) => {
+      event.preventDefault();
+      if (await send({ action: "folder:add", name })) setName("");
+    }}>
+      <label>Folder name<input maxLength={50} value={name} onChange={(event) => setName(event.target.value)} placeholder="New folder name" /></label>
+      <button className="pz-primary" disabled={busy || !name.trim()}>Add Folder</button>
+    </form>
+    <ul className="pz-manage">
+      {folders.map((item) => <li key={item.id}>
+        {editing === item.id ? <form className="pz-line" onSubmit={async (event) => {
+          event.preventDefault();
+          if (await send({ action: "folder:edit", id: item.id, name: draft })) setEditing("");
+        }}><input aria-label="Edit folder name" maxLength={50} value={draft} onChange={(event) => setDraft(event.target.value)} />
+          <button disabled={busy || !draft.trim()}>Save</button><button type="button" onClick={() => setEditing("")}>Cancel</button></form> :
+          <div className="pz-line"><label><input type="checkbox" checked={ids.includes(item.id)} onChange={() => setIds(toggle(ids, item.id))} /> {item.name}</label>
+            <button onClick={() => { setEditing(item.id); setDraft(item.name); }}>Edit</button></div>}
+      </li>)}
+    </ul>
+    <button disabled={busy || !ids.length} onClick={async () => {
+      if (window.confirm("Delete selected folders? Posts will keep a folder.") && await send({ action: "folder:delete", ids })) setIds([]);
+    }}>Delete selected folders</button>
+  </section>;
+}
