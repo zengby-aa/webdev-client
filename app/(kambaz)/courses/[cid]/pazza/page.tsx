@@ -125,10 +125,12 @@ function Pazza({ cid }: { cid: string }) {
         <aside className="pz-feed" aria-label="Post list">
           <div className="pz-toolbar">
             <button aria-expanded={sidebar} aria-controls="pazza-posts" onClick={() => setSidebar(!sidebar)}>{sidebar ? "◀ Hide posts" : "▶ Show posts"}</button>
-            {sidebar && <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>}
           </div>
           {sidebar && <div className="pz-list" id="pazza-posts">
-            <label>Search posts<input type="search" placeholder="Search titles or details" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+            <div className="pz-compose">
+              <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>
+              <label><span className="sr-only">Search posts</span><input type="search" placeholder="Search titles or details" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+            </div>
             <button className="pz-overview" onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
             {!filtered.length && <p>No matching posts.</p>}
             {[...groups].map(([day, items]) => <details key={day} open>
