@@ -3,8 +3,10 @@
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
-import { TableKit } from "@tiptap/extension-table";
+import { Table, TableKit, TableView } from "@tiptap/extension-table";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import { createElement, useId, useRef, useState, type ReactNode } from "react";
 import { FaBold, FaCode, FaItalic, FaListOl, FaListUl, FaParagraph, FaQuoteLeft, FaRedo, FaStrikethrough, FaUnderline, FaUndo } from "react-icons/fa";
 import { FiCalendar, FiLink, FiMinus, FiType } from "react-icons/fi";
@@ -12,6 +14,93 @@ import type { IconType } from "react-icons";
 import { TbColumnInsertLeft, TbColumnInsertRight, TbColumnRemove, TbRowInsertBottom, TbRowInsertTop, TbRowRemove, TbTable, TbTableOff } from "react-icons/tb";
 
 export const hasText = (value: string): boolean => /"text"\s*:\s*"[^"]*\S[^"]*"/.test(value);
+
+function tableDimension(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(value, 1600) : undefined;
+}
+
+class ResizableTableView extends TableView {
+  constructor(node: ProseMirrorNode, cellMinWidth: number, view: EditorView) {
+    super(node, cellMinWidth, view);
+    const width = tableDimension(node.attrs.pazzaWidth);
+    const height = tableDimension(node.attrs.pazzaHeight);
+    if (width) this.table.style.width = `${width}px`;
+    if (height) this.table.style.height = `${height}px`;
+    const handle = this.dom.appendChild(this.dom.ownerDocument.createElement("button"));
+    handle.type = "button";
+    handle.contentEditable = "false";
+    handle.className = "pz-table-resize";
+    handle.title = "Drag to resize table";
+    handle.setAttribute("aria-label", "Resize table with arrow keys");
+
+    const resize = (width: number, height: number) => {
+      const { selection, tr } = view.state;
+      if (!(selection instanceof NodeSelection) || view.nodeDOM(selection.from) !== this.dom) return;
+      const pos = selection.from;
+      tr.setNodeMarkup(pos, undefined, {
+        ...selection.node.attrs,
+        pazzaWidth: Math.round(Math.max(this.table.rows[0]?.cells.length * cellMinWidth || 64, Math.min(1600, width))),
+        pazzaHeight: Math.round(Math.max(this.table.rows.length * 24, Math.min(1600, height))),
+      });
+      view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)));
+      view.focus();
+    };
+    handle.addEventListener("keydown", (event) => {
+      const offsets: Record<string, [number, number]> = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] };
+      if (!Object.hasOwn(offsets, event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const [dx, dy] = offsets[event.key];
+      resize(this.table.offsetWidth + dx, this.table.offsetHeight + dy);
+    });
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const start = this.table.getBoundingClientRect();
+      handle.setPointerCapture(event.pointerId);
+      const move = (pointer: PointerEvent) => {
+        this.table.style.width = `${Math.max(64, start.width + pointer.clientX - event.clientX)}px`;
+        this.table.style.height = `${Math.max(24, start.height + pointer.clientY - event.clientY)}px`;
+      };
+      const finish = (pointer: PointerEvent) => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("lostpointercapture", cancel);
+        resize(start.width + pointer.clientX - event.clientX, start.height + pointer.clientY - event.clientY);
+      };
+      const cancel = () => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", finish);
+        this.table.style.width = `${start.width}px`;
+        this.table.style.height = `${start.height}px`;
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", finish, { once: true });
+      handle.addEventListener("lostpointercapture", cancel, { once: true });
+    });
+  }
+
+  stopEvent(event: Event) {
+    return event.target instanceof HTMLElement && event.target.classList.contains("pz-table-resize");
+  }
+
+  update(node: ProseMirrorNode) {
+    if (!super.update(node)) return false;
+    const width = tableDimension(node.attrs.pazzaWidth);
+    if (width) this.table.style.width = `${width}px`;
+    return true;
+  }
+}
+
+const ResizableTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      pazzaWidth: { default: null, rendered: false },
+      pazzaHeight: { default: null, rendered: false },
+    };
+  },
+}).configure({ allowTableNodeSelection: true, resizable: true, View: ResizableTableView });
 
 function webUrl(value: unknown) {
   if (typeof value !== "string") return;
@@ -28,7 +117,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
   const [tableSize, setTableSize] = useState({ rows: 0, cols: 0 });
   const editor = useEditor({
     extensions: [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false } }),
-      TableKit.configure({ table: { allowTableNodeSelection: true, resizable: true } })],
+      TableKit.configure({ table: false }), ResizableTable],
     content: initial ? JSON.parse(initial) : undefined,
     immediatelyRender: false,
     editorProps: {
@@ -259,7 +348,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
   </div>;
 }
 
-type RichNode = { type: string; text?: string; content?: RichNode[]; marks?: { type: string; attrs?: { href?: string } }[]; attrs?: { level?: number; colwidth?: number[] } };
+type RichNode = { type: string; text?: string; content?: RichNode[]; marks?: { type: string; attrs?: { href?: string } }[]; attrs?: { level?: number; colwidth?: number[]; pazzaWidth?: number; pazzaHeight?: number } };
 const tags: Record<string, string> = { paragraph: "p", bulletList: "ul", orderedList: "ol", listItem: "li", blockquote: "blockquote", codeBlock: "pre", hardBreak: "br", horizontalRule: "hr", tableRow: "tr", tableCell: "td", tableHeader: "th" };
 const marks: Record<string, string> = { bold: "strong", italic: "em", strike: "s", code: "code", underline: "u" };
 function renderNode(node: RichNode, key = 0): ReactNode {
@@ -275,7 +364,9 @@ function renderNode(node: RichNode, key = 0): ReactNode {
     typeof node.text === "string" ? node.text : "")}</span>;
   }
   if (node.type === "table") return <div className="pz-table-wrap" key={key}>
-    <table><tbody>{Array.isArray(node.content) ? node.content.map(renderNode) : null}</tbody></table>
+    <table style={{ width: tableDimension(node.attrs?.pazzaWidth), height: tableDimension(node.attrs?.pazzaHeight) }}>
+      <tbody>{Array.isArray(node.content) ? node.content.map(renderNode) : null}</tbody>
+    </table>
   </div>;
   const tag = node.type === "heading" ? (node.attrs?.level === 3 ? "h3" : "h2") :
     Object.hasOwn(tags, node.type) ? tags[node.type] : "div";
