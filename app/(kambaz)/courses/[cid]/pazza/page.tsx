@@ -240,30 +240,60 @@ function PostForm({ board, post, busy, close, manage, save }: {
     if (!title.trim() || !hasText(body) || !folders.length || (privatePost && !audience.length)) return;
     await save({ title, body, folders, audience, private: privatePost, type });
   }
-  return <form className="pz-form" onSubmit={submit}>
+  return <form className="pz-form pz-post-form" onSubmit={submit}>
     <h2>{post ? "Edit Post" : "New Post"}</h2>
-    <div className="pz-line">
-      {["question", "note"].map((item) => <button key={item} type="button" aria-pressed={type === item} onClick={() => setType(item)}>{item === "question" ? "Question" : "Note"}</button>)}
+    <div className="pz-post-field" role="group" aria-labelledby="pz-post-type">
+      <span id="pz-post-type" className="pz-field-label">Post Type</span>
+      <div className="pz-type-options">
+        <label><input type="radio" name="post-type" checked={type === "question"} onChange={() => setType("question")} />
+          <span>Question<small>Ask for an answer</small></span>
+        </label>
+        <label><input type="radio" name="post-type" checked={type === "note"} onChange={() => setType("note")} />
+          <span>Note<small>Share information</small></span>
+        </label>
+      </div>
     </div>
-    <label>Post To<select value={privatePost ? "private" : "class"} onChange={(event) => setPrivatePost(event.target.value === "private")}>
-      <option value="class">Entire Class</option><option value="private">Individual Students/Instructors</option>
-    </select></label>
-    {privatePost && <fieldset><legend>Recipients</legend>
-      <div className="pz-options">{recipients.map((item) => <label key={item.id}><input type="checkbox" checked={audience.includes(item.id)} onChange={() => setAudience(toggle(audience, item.id))} /> {item.name}</label>)}</div>
-      {submitted && !audience.length && <p role="alert">Select at least one recipient.</p>}
-    </fieldset>}
-    <fieldset><legend>Select Folders</legend>
-      <div className="pz-options">{board.folders.map((item) => <label key={item.id}><input type="checkbox" checked={folders.includes(item.id)} onChange={() => setFolders(toggle(folders, item.id))} /> {item.name}</label>)}</div>
-      {board.user.instructor && <button type="button" onClick={manage}>Manage folders</button>}
-      {submitted && !folders.length && <p role="alert">Select at least one folder.</p>}
-    </fieldset>
-    <label>Summary<input maxLength={100} value={title} placeholder="Give your post a short title" onChange={(event) => setTitle(event.target.value)} /></label>
-    {submitted && !title.trim() && <p role="alert">Enter a summary.</p>}
-    <fieldset><legend>Details</legend><RichEditor initial={post?.body ?? ""} change={setBody} /></fieldset>
-    {submitted && !hasText(body) && <p role="alert">Enter details for your post.</p>}
-    <div className="pz-line">
-      <button className="pz-primary" disabled={busy}>{post ? "Save Changes" : type === "note" ? "Post My Note" : "Post My Question"}</button>
-      <button type="button" onClick={close}>Cancel</button>
+    <div className="pz-post-field" role="group" aria-labelledby="pz-post-audience">
+      <span id="pz-post-audience" className="pz-field-label">Post To</span>
+      <div className="pz-post-value">
+        <div className="pz-options">
+          <label><input type="radio" name="post-audience" checked={!privatePost} onChange={() => setPrivatePost(false)} /> Entire Class</label>
+          <label><input type="radio" name="post-audience" checked={privatePost} onChange={() => setPrivatePost(true)} /> Individual Students/Instructors</label>
+        </div>
+        {privatePost && <fieldset className="pz-recipients"><legend>Recipients</legend>
+          <div className="pz-options">{recipients.map((item) => <label key={item.id}><input type="checkbox" checked={audience.includes(item.id)} onChange={() => setAudience(toggle(audience, item.id))} /> {item.name}</label>)}</div>
+          {submitted && !audience.length && <p role="alert">Select at least one recipient.</p>}
+        </fieldset>}
+      </div>
+    </div>
+    <div className="pz-post-field" role="group" aria-labelledby="pz-post-folders">
+      <span id="pz-post-folders" className="pz-field-label">Select Folders</span>
+      <div className="pz-post-value">
+        <div className="pz-options pz-folder-tags">{board.folders.map((item) => <button key={item.id} type="button"
+          aria-pressed={folders.includes(item.id)} onClick={() => setFolders(toggle(folders, item.id))}>{item.name}</button>)}</div>
+        {board.user.instructor && <button type="button" onClick={manage}>Manage folders</button>}
+        {submitted && !folders.length && <p role="alert">Select at least one folder.</p>}
+      </div>
+    </div>
+    <div className="pz-post-field">
+      <label className="pz-field-label" htmlFor="pz-post-summary">Summary</label>
+      <div className="pz-post-value">
+        <input id="pz-post-summary" maxLength={100} value={title} placeholder="Summarize your post in 100 characters or fewer" onChange={(event) => setTitle(event.target.value)} />
+        {submitted && !title.trim() && <p role="alert">Enter a summary.</p>}
+      </div>
+    </div>
+    <div className="pz-post-field" role="group" aria-labelledby="pz-post-details">
+      <span id="pz-post-details" className="pz-field-label">Details</span>
+      <div className="pz-post-value">
+        <RichEditor initial={post?.body ?? ""} change={setBody} />
+        {submitted && !hasText(body) && <p role="alert">Enter details for your post.</p>}
+      </div>
+    </div>
+    <div className="pz-post-field">
+      <div className="pz-line pz-post-buttons">
+        <button className="pz-primary" disabled={busy}>{post ? "Save Changes" : type === "note" ? "Post My Note" : "Post My Question"}</button>
+        <button type="button" onClick={close}>Cancel</button>
+      </div>
     </div>
   </form>;
 }
