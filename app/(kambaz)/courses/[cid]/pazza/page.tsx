@@ -101,6 +101,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
   </section>;
   if (!board) return <section className="pz"><h1>Pazza</h1><p role={error ? "alert" : "status"}>{error || "Loading course discussions…"}</p></section>;
   const post = board.posts.find((item) => item.id === selected);
+  const activeFolder = board.folders.find((item) => item.id === folder);
   const discussions = post?.replies.filter((item) => item.kind === "discussion") ?? [];
   const term = query.trim().toLowerCase();
   const matchesFeed = (item: Post) => {
@@ -206,11 +207,18 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               </label>
             </div>
             <div className="pz-post-rows">
+              {activeFolder && <div className="pz-folder-filter-status">
+                <button type="button" aria-label={`Clear folder filter: ${activeFolder.name}`}
+                  onClick={() => setFolder("")}>{activeFolder.name} <span aria-hidden="true">×</span></button>
+              </div>}
               {term ? <p className="pz-search-results" role="status">
                 {filtered.length === 1 ? "1 matching post · Enter to open" : filtered.length + " matching posts"}
                 {(folder || feedFilter) && " · Current filters applied"}
               </p> : !filtered.length && <p>No matching posts.</p>}
-              {postGroups.map(([day, items]) => <details className="pz-post-group" key={day} open>
+              {postGroups.map(([day, items]) => <details className="pz-post-group" key={day} open
+                ref={(element) => {
+                  if (element && mode === "view" && items.some(({ post }) => post.id === selected)) element.open = true;
+                }}>
                 <summary>{postGroupLabel(day)}</summary>
                 {items.map(({ post: item, preview }) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
                   <span className="pz-item-heading">
@@ -253,7 +261,14 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               <RichContent value={post.body} />
               <ul className="pz-post-folders" aria-label="Post folders">
                 {board.folders.filter((item) => post.folders.includes(item.id)).map((item) =>
-                  <li key={item.id}>{item.name}</li>)}
+                  <li key={item.id}><button type="button" aria-pressed={folder === item.id}
+                    aria-label={`Filter posts by folder: ${item.name}`}
+                    onClick={() => {
+                      setFolder(item.id);
+                      setQuery("");
+                      setFeedFilter("");
+                      setSidebar(true);
+                    }}>{item.name}</button></li>)}
               </ul>
               <button type="button" disabled={busy} aria-pressed={Boolean(post.following)}
                 onClick={() => void send({ action: "post:follow", id: post.id, following: !post.following })}>

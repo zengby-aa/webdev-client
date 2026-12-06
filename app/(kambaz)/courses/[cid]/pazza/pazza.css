@@ -20,7 +20,10 @@
 .pz-post-meta-bar { padding-bottom: .5rem; margin-bottom: .75rem; border-bottom: 1px solid var(--edge); }
 .pz-post-views { margin-inline-start: auto; padding: .1rem .5rem; border: 1px solid var(--edge); border-radius: .4rem; font-variant-numeric: tabular-nums; }
 .pz-post-folders { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; margin: .75rem 0; padding: 0; }
-.pz-post-folders li { padding: .15rem .45rem; border-radius: .35rem; background: #eaf3fe; color: #244e78; }
+.pz .pz-post-folders button, .pz .pz-folder-filter-status button { padding: .2rem .55rem; border-radius: .4rem; }
+.pz .pz-post-folders button[aria-pressed=false] { background: #eaf3fe; color: #244e78; }
+.pz-folder-filter-status { padding: .35rem .55rem; border-bottom: 1px solid var(--edge); }
+.pz .pz-folder-filter-status button { background: var(--accent); color: white; }
 .pz-meta { font-size:.875rem; color:#435b74; margin-bottom:.45rem; }
 .pz-rich,.pz-plain { overflow-wrap:anywhere; }
 .pz-plain { white-space:pre-wrap; }
