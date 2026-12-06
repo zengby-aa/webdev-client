@@ -68,11 +68,11 @@ export const createModuleForCourse = async (courseId: string, module: { name: st
   return response.data;
 };
 export const fetchAllCourses = async () => {
-  const { data } = await axios.get<Course[]>(COURSES_API);
+  const { data } = await axiosWithCredentials.get<Course[]>(SESSION_COURSES_API);
   return data;
 };
 export const findCourseById = async (courseId: string) => {
-  const { data } = await axios.get<Course | null>(`${COURSES_API}/${encodeURIComponent(courseId)}`);
+  const { data } = await axiosWithCredentials.get<Course | null>(`${SESSION_COURSES_API}/${encodeURIComponent(courseId)}`);
   return data;
 };
 export const findMyCourses = async () => {

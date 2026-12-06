@@ -15,12 +15,19 @@ export default function Dashboard() {
   const setCourses = useCoursesStore((state) => state.setCourses);
   const [course, setCourse] = useState<Course>(emptyCourse);
   const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
+  const [loadingCourses, setLoadingCourses] = useState(true);
+  const [courseError, setCourseError] = useState("");
   const { currentUser } = useAccountContext();
 
   const reload = async () => {
-    setCourses(await client.fetchAllCourses());
-    const mine = await client.findMyCourses();
-    setEnrolledIds(mine.map((item) => item._id));
+    setLoadingCourses(true);
+    setCourseError("");
+    const [catalog, enrolled] = await Promise.allSettled([client.fetchAllCourses(), client.findMyCourses()]);
+    if (catalog.status === "fulfilled") setCourses(catalog.value);
+    if (enrolled.status === "fulfilled") setEnrolledIds(enrolled.value.map((item) => item._id));
+    if (catalog.status === "rejected") setCourseError("Could not load courses.");
+    else if (enrolled.status === "rejected") setCourseError("Could not load your enrollments.");
+    setLoadingCourses(false);
   };
 
   useEffect(() => {
@@ -81,8 +88,10 @@ export default function Dashboard() {
         id="wd-course-description"
       />
       <hr />
-      <h2 id="wd-dashboard-published">Published Courses ({courses.length})</h2>
+      <h2 id="wd-dashboard-published">Published Courses{!loadingCourses && (!courseError || courses.length > 0) && ` (${courses.length})`}</h2>
       <hr />
+      {loadingCourses && <p role="status">Loading courses…</p>}
+      {courseError && <p role="alert">{courseError} <button type="button" onClick={() => void reload()}>Retry</button></p>}
       <div
         id="wd-dashboard-courses"
         className="grid grid-cols-1 gap-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
