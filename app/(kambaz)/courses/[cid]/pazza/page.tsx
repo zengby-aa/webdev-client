@@ -38,6 +38,7 @@ function searchPost(post: Post, term: string) {
 }
 
 const stamp = (date: string) => new Date(date).toLocaleString();
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toUpperCase();
 const unresolvedCount = (post: Post) => post.replies.filter((reply) => reply.kind === "discussion" && !reply.resolved).length;
 const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
 
@@ -164,7 +165,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
           <button aria-pressed={statistics} onClick={() => setMode("statistics")}>Statistics</button>
           {board.user.instructor && <button aria-pressed={manage} onClick={() => setMode("manage")}>Manage Class</button>}
         </nav>
-        <span className="pz-user"><span className="pz-avatar" aria-hidden="true">{board.user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>{board.user.name}</span>
+        <span className="pz-user"><span className="pz-avatar" aria-hidden="true">{initials(board.user.name)}</span>{board.user.name}</span>
       </header>
       {discussion && <div className="pz-folders" aria-label="Filter by folder">
         <button aria-pressed={!folder} onClick={() => setFolder("")}>All folders</button>
@@ -541,13 +542,22 @@ function ReplyEntry({ item, post, send, canEdit, busy, depth = 0 }: {
         </details>}
       </div>
     </div>
-    <p className="pz-meta"><strong>{item.name}</strong> · <time dateTime={item.date}>{stamp(item.date)}</time></p>
+    <div className="pz-reply-author">
+      <span className="pz-avatar pz-reply-avatar" aria-hidden="true">{initials(item.name)}</span>
+      <div className="pz-line">
+        <strong>{item.name}</strong>
+        {item.instructor && <span className="pz-reply-role">Instructor / TA</span>}
+        <time className="pz-meta" dateTime={item.date}>{stamp(item.date)}</time>
+      </div>
+    </div>
+    <div className="pz-reply-body">
     {edit ? <ResponseForm label="Edit response" initial={item.body} busy={busy} cancel={() => setEdit(false)}
       save={async (body) => { if (!await mutate("reply:edit", { body })) return false; setEdit(false); return true; }} /> :
       <RichContent value={item.body} />}
     {item.kind === "discussion" && item.likes !== undefined && <button type="button" className="pz-reply-like" aria-label={`Like discussion, ${item.likes} likes`}
       aria-pressed={Boolean(item.liked)} disabled={busy}
       onClick={() => void mutate("reply:like", { liked: !item.liked })}><FiThumbsUp aria-hidden="true" /> {item.likes}</button>}
+    </div>
     {item.kind !== "answer" && <>
       {!edit && (replying ? <ResponseForm label="Reply" busy={busy} cancel={() => setReplying(false)} save={async (body) => {
         if (!await send({ action: "reply:add", id: post.id, kind: "reply", parent: item.id, body })) return false;

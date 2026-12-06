@@ -34,6 +34,11 @@
 .pz-section { border-top:1px solid var(--edge); margin-top:1rem; padding-top:.8rem; }
 .pz-reply { border-left:2px solid var(--edge); padding:.55rem; margin:.5rem 0; }
 .pz-nested { margin-left:.4rem; }
+.pz-reply-author { display: flex; align-items: center; gap: .6rem; margin-block: .35rem .2rem; }
+.pz .pz-reply-avatar { flex: 0 0 2rem; height: 2rem; font-weight: 700; background: #dce9f8; }
+.pz-reply-author time { margin: 0; }
+.pz-reply-role { padding: .1rem .35rem; border-radius: .3rem; background: #fff0cc; color: #674712; font-size: .75rem; }
+.pz-reply-body { margin-inline-start: 2.6rem; }
 .pz-reply-header { display: flex; align-items: flex-start; gap: .5rem; }
 .pz-reply-controls { margin-inline-start: auto; justify-content: flex-end; }
 .pz .pz-reply-controls > button, .pz .pz-reply-menu > summary { display: grid; place-items: center; min-width: 2rem; min-height: 2rem; padding: .25rem; color: var(--accent); list-style: none; }
