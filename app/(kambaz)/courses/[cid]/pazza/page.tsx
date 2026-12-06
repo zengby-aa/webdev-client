@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FiSearch } from "react-icons/fi";
 import SignInForm from "../../../account/SignInForm";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -173,7 +174,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
           <div className="pz-list" id="pazza-posts" hidden={!sidebar}>
             <div className="pz-compose">
               <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>
-              <label><span className="sr-only">Search posts</span><input type="search" placeholder="Search posts" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+              <label className="pz-feed-search"><span className="sr-only">Search posts</span><FiSearch aria-hidden="true" /><input type="search" placeholder="Search posts" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
             </div>
             <div className="pz-post-rows">
               {!filtered.length && <p>No matching posts.</p>}
@@ -181,12 +182,15 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                 <summary>{day}</summary>
                 {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
                   <span className="pz-item-heading">
-                    <strong>{item.title}</strong>
+                    <span className="pz-item-title">
+                      {item.unread && <span className="pz-unread"><span className="sr-only">Unread</span></span>}
+                      <span className={item.instructor ? "pz-role pz-role-instructor" : "pz-role"} title={item.instructor ? "Instructor" : "Student"}>{item.instructor ? "Instructor" : "Student"}</span>
+                      <strong title={item.title}>{item.title}</strong>
+                    </span>
                     <time dateTime={item.date} title={stamp(item.date)}>{day === "Today" || day === "Yesterday"
                       ? new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
                       : new Date(item.date).toLocaleDateString([], day === "Pinned" ? { month: "short", day: "numeric" } : { weekday: "short" })}</time>
                   </span>
-                  <small><span className="pz-role">{item.instructor ? "Instructor" : "Student"}</span>{item.unread && " · Unread"}</small>
                   <span className="pz-snippet">{richText(item.body)}</span>
                 </button>)}
               </details>)}
