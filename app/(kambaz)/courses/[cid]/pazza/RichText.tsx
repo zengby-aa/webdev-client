@@ -13,7 +13,17 @@ import { FiCalendar, FiLink, FiMinus, FiType } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { TbColumnInsertLeft, TbColumnInsertRight, TbColumnRemove, TbRowInsertBottom, TbRowInsertTop, TbRowRemove, TbTableOff } from "react-icons/tb";
 
-export const hasText = (value: string): boolean => /"text"\s*:\s*"[^"]*\S[^"]*"/.test(value);
+export const hasText = (value: string): boolean => Boolean(richText(value).trim());
+
+export function editorValue(value: string) {
+  if (!value) return "";
+  try {
+    if (JSON.parse(value)?.type === "doc") return value;
+  } catch {}
+  return JSON.stringify({ type: "doc", content: value.split(/\r?\n/).map((text) => ({
+    type: "paragraph", content: text ? [{ type: "text", text }] : [],
+  })) });
+}
 
 function tableDimension(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(value, 1600) : undefined;
@@ -143,7 +153,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
   const editor = useEditor({
     extensions: [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false } }),
       TableKit.configure({ table: false }), ResizableTable],
-    content: initial ? JSON.parse(initial) : undefined,
+    content: initial ? JSON.parse(editorValue(initial)) : undefined,
     immediatelyRender: false,
     editorProps: {
       attributes: { "aria-label": "Details", role: "textbox", "aria-multiline": "true" },
@@ -398,6 +408,7 @@ export function RichContent({ value }: { value: string }) {
   let node: RichNode;
   try { node = JSON.parse(value); }
   catch { return <p className="pz-plain">{value}</p>; }
+  if (node?.type !== "doc") return <p className="pz-plain">{value}</p>;
   return <div className="pz-rich">{renderNode(node)}</div>;
 }
 
@@ -408,6 +419,9 @@ export function richText(value: string): string {
     if (!Array.isArray(node.content)) return "";
     return node.content.map(plain).join(node.type === "paragraph" ? "" : " ");
   }
-  try { return plain(JSON.parse(value)); }
+  try {
+    const node = JSON.parse(value);
+    return node?.type === "doc" ? plain(node) : value;
+  }
   catch { return value; }
 }

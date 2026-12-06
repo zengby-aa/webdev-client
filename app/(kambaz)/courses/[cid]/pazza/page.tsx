@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { FiSearch, FiFileText, FiHelpCircle } from "react-icons/fi";
+import { FiMessageCircle, FiSearch, FiThumbsUp } from "react-icons/fi";
 import SignInForm from "../../../account/SignInForm";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { RichContent, RichEditor, hasText, richText } from "./RichText";
+import { RichContent, RichEditor, editorValue, hasText, richText } from "./RichText";
 import { postGroup, postGroupLabel } from "./postGroup";
 import "./pazza.css";
 
 type Member = { id: string; name: string; instructor: boolean };
 type Folder = { id: string; name: string };
-type Reply = { id: string; parent: string; kind: string; author: string; name: string; instructor: boolean; body: string; date: string; resolved: boolean };
+type Reply = { id: string; parent: string; kind: string; author: string; name: string; instructor: boolean; body: string; date: string; resolved: boolean; likes?: number; liked?: boolean };
 type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; audience: string[]; folders: string[]; date: string; views: number; unread: boolean; pinned?: boolean; updatedAt?: string; following?: boolean; replies: Reply[] };
 type Board = { user: Member; course: string; members: Member[]; folders: Folder[]; posts: Post[] };
 type Send = (command: Record<string, unknown>) => Promise<Board | null>;
@@ -101,6 +101,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
   </section>;
   if (!board) return <section className="pz"><h1>Pazza</h1><p role={error ? "alert" : "status"}>{error || "Loading course discussions…"}</p></section>;
   const post = board.posts.find((item) => item.id === selected);
+  const discussions = post?.replies.filter((item) => item.kind === "discussion") ?? [];
   const term = query.trim().toLowerCase();
   const matchesFeed = (item: Post) => {
     switch (feedFilter) {
@@ -241,10 +242,19 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                 setMode("view");
               }
             }} /> : post ? <article key={post.id}>
-              <div className="pz-line"><span className="pz-type">{post.type}</span><span>{post.views} {post.views === 1 ? "view" : "views"}</span>{post.audience.length > 0 && <span>Private post</span>}{post.pinned && <span>Pinned</span>}</div>
+              <div className="pz-line pz-post-meta-bar">
+                <span className="pz-type">{post.type}</span>
+                {post.audience.length > 0 && <span>Private post</span>}
+                {post.pinned && <span>Pinned</span>}
+                <span className="pz-post-views">{post.views} {post.views === 1 ? "view" : "views"}</span>
+              </div>
               <h2>{post.title}</h2>
-              <p className="pz-meta">{post.name} · {stamp(post.date)} · {board.folders.filter((item) => post.folders.includes(item.id)).map((item) => item.name).join(", ")}</p>
+              <p className="pz-meta"><strong>{post.name}</strong> · <time dateTime={post.date}>{stamp(post.date)}</time></p>
               <RichContent value={post.body} />
+              <ul className="pz-post-folders" aria-label="Post folders">
+                {board.folders.filter((item) => post.folders.includes(item.id)).map((item) =>
+                  <li key={item.id}>{item.name}</li>)}
+              </ul>
               <button type="button" disabled={busy} aria-pressed={Boolean(post.following)}
                 onClick={() => void send({ action: "post:follow", id: post.id, following: !post.following })}>
                 {post.following ? "Unfollow post" : "Follow post"}
@@ -260,12 +270,14 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                 return <section className="pz-section" key={String(instructor)}>
                   <h3>{instructor ? "Instructor’s Answers" : "Student’s Answers"}</h3>
                   {matching.map((item) => <ReplyEntry key={item.id} item={item} post={post} canEdit={canEdit} send={send} busy={busy} />)}
-                  {!matching.length && (board.user.instructor === instructor ? <ResponseForm rich label="Write an answer" busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "answer", body })} /> : <p>No answers yet.</p>)}
+                  {!matching.length && (board.user.instructor === instructor ? <ResponseForm label="Write an answer" busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "answer", body })} /> : <p>No answers yet.</p>)}
                 </section>;
               })}
               <section className="pz-section">
-                <h3>Follow-up Discussion</h3>
-                {post.replies.filter((item) => item.kind === "discussion").map((item) =>
+                <h3 className="pz-line"><FiMessageCircle aria-hidden="true" />
+                  {discussions.length} Follow-up {discussions.length === 1 ? "Discussion" : "Discussions"}
+                </h3>
+                {discussions.map((item) =>
                   <ReplyEntry key={item.id} item={item} post={post} canEdit={canEdit} send={send} busy={busy} />)}
                 <ResponseForm label="Start a new follow-up discussion" busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "discussion", body })} />
               </section>
@@ -394,19 +406,20 @@ function EntryActions({ edit, remove }: { edit: () => void; remove: () => void }
   </div>;
 }
 
-function ResponseForm({ rich = false, label, initial = "", busy, save, cancel }: {
-  rich?: boolean; label: string; initial?: string; busy: boolean; save: (body: string) => Promise<boolean>; cancel?: () => void;
+function ResponseForm({ label, initial = "", busy, save, cancel }: {
+  label: string; initial?: string; busy: boolean; save: (body: string) => Promise<boolean>; cancel?: () => void;
 }) {
-  const [body, setBody] = useState(initial);
+  const [body, setBody] = useState(() => editorValue(initial));
   const [version, setVersion] = useState(0);
   return <form className="pz-response" onSubmit={async (event) => {
     event.preventDefault();
+    if (busy || !hasText(body) || body.length > 24000) return;
     if (await save(body)) { setBody(""); setVersion(version + 1); }
   }}>
-    {rich ? <fieldset><legend>{label}</legend><RichEditor key={version} initial={version ? "" : initial} change={setBody} /></fieldset> :
-      <label>{label}<textarea value={body} placeholder={label} onChange={(event) => setBody(event.target.value)} maxLength={24000} /></label>}
+    <fieldset><legend>{label}</legend><RichEditor key={version} initial={version ? "" : initial} change={setBody} /></fieldset>
+    {body.length > 24000 && <p role="alert">This response is too long. Shorten it before posting.</p>}
     <div className="pz-line">
-      <button disabled={busy || !(rich ? hasText(body) : body.trim())}>{cancel ? "Save" : "Post"}</button>
+      <button className="pz-primary" disabled={busy || !hasText(body) || body.length > 24000}>{initial ? "Save" : "Post"}</button>
       {cancel && <button type="button" onClick={cancel}>Cancel</button>}
     </div>
   </form>;
@@ -419,14 +432,18 @@ function ReplyEntry({ item, post, send, canEdit, busy, depth = 0 }: {
   const [replying, setReplying] = useState(false);
   const mutate = (action: string, fields = {}) => send({ ...fields, action, id: post.id, replyId: item.id });
   return <div className={depth ? "pz-reply pz-nested" : "pz-reply"}>
-    <p className="pz-meta">{item.name} · {stamp(item.date)}</p>
-    {edit ? <ResponseForm label="Edit response" initial={item.body} rich={item.kind === "answer"} busy={busy} cancel={() => setEdit(false)}
-      save={async (body) => { if (!await mutate("reply:edit", { body })) return false; setEdit(false); return true; }} /> :
-      item.kind === "answer" ? <RichContent value={item.body} /> : <p className="pz-plain">{item.body}</p>}
-    {item.kind === "discussion" && <div className="pz-line">
+    {item.kind === "discussion" && <div className="pz-line pz-discussion-status" data-resolved={Boolean(item.resolved)}>
       <strong>{item.resolved ? "Resolved" : "Unresolved"}</strong>
-      {canEdit(item.author) && <button disabled={busy} onClick={() => void mutate("reply:resolve")}>{item.resolved ? "Mark Unresolved" : "Mark Resolved"}</button>}
+      {canEdit(item.author) && <button role="switch" aria-label="Mark discussion resolved" aria-checked={Boolean(item.resolved)}
+        disabled={busy} onClick={() => void mutate("reply:resolve", { resolved: !item.resolved })}>{item.resolved ? "✓" : "×"}</button>}
     </div>}
+    <p className="pz-meta"><strong>{item.name}</strong> · <time dateTime={item.date}>{stamp(item.date)}</time></p>
+    {edit ? <ResponseForm label="Edit response" initial={item.body} busy={busy} cancel={() => setEdit(false)}
+      save={async (body) => { if (!await mutate("reply:edit", { body })) return false; setEdit(false); return true; }} /> :
+      <RichContent value={item.body} />}
+    {item.kind === "discussion" && item.likes !== undefined && <button type="button" className="pz-reply-like" aria-label={`Like discussion, ${item.likes} likes`}
+      aria-pressed={Boolean(item.liked)} disabled={busy}
+      onClick={() => void mutate("reply:like", { liked: !item.liked })}><FiThumbsUp aria-hidden="true" /> {item.likes}</button>}
     {canEdit(item.author) && <EntryActions edit={() => setEdit(true)} remove={() => {
       if (window.confirm("Delete this response and its nested replies?")) void mutate("reply:delete");
     }} />}

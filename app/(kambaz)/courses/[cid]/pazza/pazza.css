@@ -17,6 +17,10 @@
 .pz .pz-item { width:100%; text-align:left; margin:.25rem 0; }
 .pz-snippet { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; font-size:.85rem; }
 .pz-type { text-transform:capitalize; font-weight:700; }
+.pz-post-meta-bar { padding-bottom: .5rem; margin-bottom: .75rem; border-bottom: 1px solid var(--edge); }
+.pz-post-views { margin-inline-start: auto; padding: .1rem .5rem; border: 1px solid var(--edge); border-radius: .4rem; font-variant-numeric: tabular-nums; }
+.pz-post-folders { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; margin: .75rem 0; padding: 0; }
+.pz-post-folders li { padding: .15rem .45rem; border-radius: .35rem; background: #eaf3fe; color: #244e78; }
 .pz-meta { font-size:.875rem; color:#435b74; margin-bottom:.45rem; }
 .pz-rich,.pz-plain { overflow-wrap:anywhere; }
 .pz-plain { white-space:pre-wrap; }
@@ -27,6 +31,10 @@
 .pz-section { border-top:1px solid var(--edge); margin-top:1rem; padding-top:.8rem; }
 .pz-reply { border-left:2px solid var(--edge); padding:.55rem; margin:.5rem 0; }
 .pz-nested { margin-left:.4rem; }
+.pz-discussion-status { margin-bottom: .45rem; color: #9e2e28; }
+.pz-discussion-status[data-resolved=true] { color: #236041; }
+.pz .pz-discussion-status [role=switch] { order: -1; min-width: 2rem; padding: .1rem .45rem; border-radius: 1rem; color: inherit; }
+.pz .pz-reply-like { display: inline-flex; align-items: center; gap: .35rem; margin: .25rem .5rem .25rem 0; }
 .pz-actions { margin:.45rem 0; }
 .pz-form,.pz-response { display:grid; gap:.7rem; }
 .pz-response { margin:.5rem 0; }
