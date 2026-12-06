@@ -193,7 +193,17 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
           <div className="pz-list" id="pazza-posts" hidden={!sidebar}>
             <div className="pz-compose">
               <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>
-              <label className="pz-feed-search"><span className="sr-only">Search posts</span><FiSearch aria-hidden="true" /><input type="search" placeholder="Search posts" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+              <label className="pz-feed-search">
+                <span className="sr-only">Search posts</span>
+                <input type="search" placeholder="Search posts" value={query} onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing && term && filtered.length === 1 && !busy) {
+                      event.preventDefault();
+                      openPost(filtered[0]);
+                    }
+                  }} />
+                <FiSearch aria-hidden="true" />
+              </label>
             </div>
             <details className="pz-feed-actions">
               <summary>Show Actions</summary>
@@ -203,7 +213,10 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               </div>
             </details>
             <div className="pz-post-rows">
-              {!filtered.length && <p>No matching posts.</p>}
+              {term ? <p className="pz-search-results" role="status">
+                {filtered.length === 1 ? "1 matching post · Enter to open" : filtered.length + " matching posts"}
+                {(folder || feedFilter) && " · Current filters applied"}
+              </p> : !filtered.length && <p>No matching posts.</p>}
               {postGroups.map(([day, items]) => <details className="pz-post-group" key={day} open>
                 <summary>{day}</summary>
                 {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
