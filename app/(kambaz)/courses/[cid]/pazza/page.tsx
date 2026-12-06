@@ -229,6 +229,9 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                 <summary>{postGroupLabel(day)}</summary>
                 {items.map(({ post: item, preview }) => {
                   const unresolved = unresolvedCount(item);
+                  const answers = item.type === "question" ? item.replies.filter((reply) => reply.kind === "answer") : [];
+                  const studentAnswered = answers.some((reply) => !reply.instructor);
+                  const instructorAnswered = answers.some((reply) => reply.instructor);
                   return <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
                   <span className="pz-item-heading">
                     <span className="pz-item-title">
@@ -243,6 +246,14 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                         : new Date(item.date).toLocaleDateString([], day === "Pinned" ? { month: "short", day: "numeric" } : { weekday: "short" })}</time>
                   </span>
                   <span className="pz-snippet">{highlightMatch(preview, term)}</span>
+                  {(studentAnswered || instructorAnswered) && <span className="pz-list-answer-badges">
+                    {studentAnswered && <span className="pz-answer-badge" title="Student answer">
+                      <span aria-hidden="true">S</span><span className="sr-only">Student answer</span>
+                    </span>}
+                    {instructorAnswered && <span className="pz-answer-badge pz-list-instructor-badge" title="Instructor or TA answer">
+                      <span aria-hidden="true">I</span><span className="sr-only">Instructor or TA answer</span>
+                    </span>}
+                  </span>}
                   {unresolved > 0 && <span className="pz-unresolved-count">
                     {unresolved} unresolved {unresolved === 1 ? "follow-up" : "follow-ups"}
                   </span>}

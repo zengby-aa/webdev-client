@@ -324,6 +324,10 @@
 .pz-feed-filters button[aria-pressed=true] { background: #dceafa; color: #173960; border-color: #b2cce6; }
 .pz .pz-item { grid-template-columns: minmax(0, 1fr) auto; }
 .pz-item-heading { grid-column: 1 / -1; }
+.pz-item .pz-snippet, .pz-item .pz-unresolved-count { grid-column: 1; }
+.pz-list-answer-badges { grid-column: 2; grid-row: 2; display: flex; justify-content: flex-end; align-items: flex-start; gap: .2rem; }
+.pz-list-answer-badges .pz-answer-badge { min-width: 1rem; min-height: 1.1rem; font-size: .7rem; }
+.pz-list-answer-badges .pz-list-instructor-badge { background: #915b09; }
 .pz-post-kind { justify-self: end; color: #416283; line-height: 1; }
 
 .pz-toolbar { gap: .25rem; padding: .2rem .35rem; }
