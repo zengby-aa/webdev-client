@@ -1,12 +1,14 @@
 "use client";
 
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
 import { createElement, useId, useRef, useState, type ReactNode } from "react";
 import { FaBold, FaCode, FaItalic, FaListOl, FaListUl, FaParagraph, FaQuoteLeft, FaRedo, FaStrikethrough, FaUnderline, FaUndo } from "react-icons/fa";
 import { FiCalendar, FiLink, FiMinus, FiType } from "react-icons/fi";
 import type { IconType } from "react-icons";
+import { TbColumnInsertLeft, TbColumnInsertRight, TbColumnRemove, TbRowInsertBottom, TbRowInsertTop, TbRowRemove, TbTableOff } from "react-icons/tb";
 
 export const hasText = (value: string): boolean => /"text"\s*:\s*"[^"]*\S[^"]*"/.test(value);
 
@@ -200,16 +202,23 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
           </button>)}
       </div>)}
     </div>
-    {activeFormats?.canDeleteTable && <div className="pz-line pz-table-actions" role="group" aria-label="Edit selected table">
-      <button type="button" disabled={!activeFormats.canDeleteRow}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => editor?.chain().deleteRow().focus().run()}>Delete row</button>
-      <button type="button" disabled={!activeFormats.canDeleteColumn}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => editor?.chain().deleteColumn().focus().run()}>Delete column</button>
-      <button type="button" onMouseDown={(event) => event.preventDefault()}
-        onClick={() => editor?.chain().deleteTable().focus().run()}>Delete table</button>
-    </div>}
+    {editor && <BubbleMenu editor={editor} pluginKey="pazzaTableActions" updateDelay={0}
+      shouldShow={({ editor, view, element }) =>
+        (view.hasFocus() || element.contains(element.ownerDocument.activeElement)) && editor.can().deleteTable()}
+      options={{ placement: "bottom-start", offset: 8, flip: true, shift: { padding: 8 } }}
+      className="pz-table-actions" role="group" aria-label="Edit selected table">
+      {[
+        { label: "Delete table", icon: TbTableOff, run: () => editor.chain().deleteTable().focus().run() },
+        { label: "Insert row above", icon: TbRowInsertTop, run: () => editor.chain().addRowBefore().focus().run() },
+        { label: "Insert row below", icon: TbRowInsertBottom, run: () => editor.chain().addRowAfter().focus().run() },
+        { label: "Delete row", icon: TbRowRemove, disabled: !activeFormats?.canDeleteRow, run: () => editor.chain().deleteRow().focus().run() },
+        { label: "Insert column left", icon: TbColumnInsertLeft, run: () => editor.chain().addColumnBefore().focus().run() },
+        { label: "Insert column right", icon: TbColumnInsertRight, run: () => editor.chain().addColumnAfter().focus().run() },
+        { label: "Delete column", icon: TbColumnRemove, disabled: !activeFormats?.canDeleteColumn, run: () => editor.chain().deleteColumn().focus().run() },
+      ].map(({ label, icon: Icon, run, disabled }) =>
+        <button type="button" key={label} title={label} aria-label={label} disabled={disabled}
+          onMouseDown={(event) => event.preventDefault()} onClick={run}><Icon aria-hidden="true" /></button>)}
+    </BubbleMenu>}
     <EditorContent editor={editor} />
     <dialog className="pz-link-dialog" ref={linkDialog} aria-labelledby={linkLabel} onKeyDown={(event) => {
       if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
