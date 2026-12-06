@@ -299,12 +299,17 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               </div>
               {post.type === "question" && [false, true].map((instructor) => {
                 const matching = post.replies.filter((item) => item.kind === "answer" && item.instructor === instructor);
+                const canAnswer = board.user.instructor === instructor;
+                if (!matching.length && !canAnswer) return null;
                 return <section className={`pz-section pz-reply-section ${instructor ? "pz-instructor-answer" : "pz-student-answer"}`} key={String(instructor)}>
                   <h3 className="pz-line"><span className="pz-answer-badge" aria-hidden="true">{instructor ? "I" : "S"}</span>
                     {instructor ? "Instructors’ Answer" : "Students’ Answer"}
                   </h3>
                   {matching.map((item) => <ReplyEntry key={item.id} item={item} post={post} canEdit={canEdit} send={send} busy={busy} />)}
-                  {!matching.length && (board.user.instructor === instructor ? <ResponseForm label="Write an answer" busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "answer", body })} /> : <p>No answers yet.</p>)}
+                  {!matching.length && <ResponseComposer
+                    label={instructor ? "Write an instructor answer" : "Write a student answer"}
+                    prompt={instructor ? "Start the instructors’ answer" : "Start the students’ answer"}
+                    busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "answer", body })} />}
                 </section>;
               })}
               <section className="pz-section pz-reply-section pz-followup-section">
@@ -313,7 +318,8 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                 </h3>
                 {discussions.map((item) =>
                   <ReplyEntry key={item.id} item={item} post={post} canEdit={canEdit} send={send} busy={busy} />)}
-                <ResponseForm label="Start a new follow-up discussion" busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "discussion", body })} />
+                <ResponseComposer label="New follow-up discussion" prompt="Compose a new follow-up discussion"
+                  busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "discussion", body })} />
               </section>
             </article> : <>
               <h2>Class at a Glance</h2>
@@ -457,21 +463,34 @@ function PostForm({ board, post, busy, close, manage, save }: {
   </form>;
 }
 
-function ResponseForm({ label, initial = "", busy, save, cancel }: {
-  label: string; initial?: string; busy: boolean; save: (body: string) => Promise<boolean>; cancel?: () => void;
+function ResponseComposer({ label, prompt, busy, save }: {
+  label: string; prompt: string; busy: boolean; save: (body: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  return open
+    ? <ResponseForm label={label} autoFocus busy={busy} cancel={() => setOpen(false)} save={async (body) => {
+      if (!await save(body)) return false;
+      setOpen(false);
+      return true;
+    }} />
+    : <button type="button" className="pz-response-launch" disabled={busy} onClick={() => setOpen(true)}>{prompt}</button>;
+}
+
+function ResponseForm({ label, initial = "", busy, save, cancel, autoFocus = false }: {
+  label: string; initial?: string; busy: boolean; save: (body: string) => Promise<boolean>; cancel?: () => void; autoFocus?: boolean;
 }) {
   const [body, setBody] = useState(() => editorValue(initial));
   const [version, setVersion] = useState(0);
   return <form className="pz-response" onSubmit={async (event) => {
     event.preventDefault();
     if (busy || !hasText(body) || body.length > 24000) return;
-    if (await save(body)) { setBody(""); setVersion(version + 1); }
+    if (await save(body) && !cancel) { setBody(""); setVersion(version + 1); }
   }}>
-    <fieldset><legend>{label}</legend><RichEditor key={version} initial={version ? "" : initial} change={setBody} /></fieldset>
+    <fieldset><legend>{label}</legend><RichEditor key={version} initial={version ? "" : initial} change={setBody} autoFocus={autoFocus} /></fieldset>
     {body.length > 24000 && <p role="alert">This response is too long. Shorten it before posting.</p>}
     <div className="pz-line">
       <button className="pz-primary" disabled={busy || !hasText(body) || body.length > 24000}>{initial ? "Save" : "Post"}</button>
-      {cancel && <button type="button" onClick={cancel}>Cancel</button>}
+      {cancel && <button type="button" disabled={busy} onClick={cancel}>Cancel</button>}
     </div>
   </form>;
 }

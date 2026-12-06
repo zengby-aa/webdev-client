@@ -145,7 +145,7 @@ function webUrl(value: unknown) {
   } catch {}
 }
 
-export function RichEditor({ initial, change }: { initial: string; change: (value: string) => void }) {
+export function RichEditor({ initial, change, autoFocus = false }: { initial: string; change: (value: string) => void; autoFocus?: boolean }) {
   const linkDialog = useRef<HTMLDialogElement>(null);
   const linkLabel = useId();
   const [link, setLink] = useState({ url: "", text: "", error: false });
@@ -155,6 +155,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
       TableKit.configure({ table: false }), ResizableTable],
     content: initial ? JSON.parse(editorValue(initial)) : undefined,
     immediatelyRender: false,
+    autofocus: autoFocus,
     editorProps: {
       attributes: { "aria-label": "Details", role: "textbox", "aria-multiline": "true" },
       handleKeyDown(view, event) {

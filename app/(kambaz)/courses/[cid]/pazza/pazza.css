@@ -51,6 +51,8 @@
 .pz-student-answer { background: #edf8f1; color: #20533c; }
 .pz-instructor-answer { background: #fff6e6; color: #674712; }
 .pz-followup-section { background: #eef4ff; color: #244e78; }
+.pz .pz-response-launch { width: 100%; padding: .6rem .8rem; text-align: start; color: #435b74; background: white; }
+.pz .pz-response-launch:hover { background: #f7faff; border-color: #8aafd1; }
 .pz-answer-badge { display: grid; place-items: center; min-width: 1.55rem; min-height: 1.55rem; padding-inline: .2rem; border-radius: .3rem; background: #286651; color: white; font-size: .9rem; }
 .pz-instructor-answer .pz-answer-badge { background: #915b09; }
 .pz-unresolved-count { display: block; width: fit-content; margin-top: .3rem; padding: .1rem .4rem; border-radius: .3rem; background: #fff1ce; color: #74400e; font-size: .8rem; font-weight: 600; }
