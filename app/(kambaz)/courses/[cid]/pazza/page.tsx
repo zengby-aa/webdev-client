@@ -37,6 +37,25 @@ function postGroup(value: string) {
 const feedFilters = ["Unread", "Updated", "Unresolved", "Following"] as const;
 type FeedFilter = (typeof feedFilters)[number];
 
+function highlightMatch(value: string, term: string) {
+  if (!term) return value;
+  const start = value.toLowerCase().indexOf(term);
+  if (start < 0) return value;
+  const end = start + term.length;
+  return <>{value.slice(0, start)}<mark className="pz-search-hit">{value.slice(start, end)}</mark>{value.slice(end)}</>;
+}
+
+function searchPost(post: Post, term: string) {
+  const body = richText(post.body);
+  if (!term) return { post, preview: body };
+  const context = [body, ...post.replies.map((reply) => richText(reply.body))].find((line) =>
+    line.toLowerCase().includes(term));
+  if (context === undefined && !post.title.toLowerCase().includes(term)) return null;
+  if (context === undefined) return { post, preview: body };
+  const offset = Math.max(0, context.toLowerCase().indexOf(term) - 24);
+  return { post, preview: (offset > 0 ? "…" : "") + context.slice(offset) };
+}
+
 const stamp = (date: string) => new Date(date).toLocaleString();
 const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
 
@@ -114,12 +133,11 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
       default: return true;
     }
   };
-  const filtered = board.posts.filter((item) =>
-    matchesFeed(item) &&
-    (!folder || item.folders.includes(folder)) &&
-    (!term || (item.title + " " + richText(item.body)).toLowerCase().includes(term)),
-  );
-  const groups = Map.groupBy(filtered, (item) => item.pinned ? "Pinned" : postGroup(item.date));
+  const filtered = board.posts
+    .filter((item) => matchesFeed(item) && (!folder || item.folders.includes(folder)))
+    .map((item) => searchPost(item, term))
+    .filter((match) => match !== null);
+  const groups = Map.groupBy(filtered, ({ post }) => post.pinned ? "Pinned" : postGroup(post.date));
   const pinned = groups.get("Pinned");
   groups.delete("Pinned");
   const postGroups = pinned ? [["Pinned", pinned] as const, ...groups] : [...groups];
@@ -199,7 +217,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.nativeEvent.isComposing && term && filtered.length === 1 && !busy) {
                       event.preventDefault();
-                      openPost(filtered[0]);
+                      openPost(filtered[0].post);
                     }
                   }} />
                 <FiSearch aria-hidden="true" />
@@ -212,18 +230,18 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               </p> : !filtered.length && <p>No matching posts.</p>}
               {postGroups.map(([day, items]) => <details className="pz-post-group" key={day} open>
                 <summary>{day}</summary>
-                {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
+                {items.map(({ post: item, preview }) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
                   <span className="pz-item-heading">
                     <span className="pz-item-title">
                       {item.unread && <span className="pz-unread"><span className="sr-only">Unread</span></span>}
                       <span className={item.instructor ? "pz-role pz-role-instructor" : "pz-role"} title={item.instructor ? "Instructor" : "Student"}>{item.instructor ? "Instructor" : "Student"}</span>
-                      <strong title={item.title}>{item.title}</strong>
+                      <strong title={item.title}>{highlightMatch(item.title, term)}</strong>
                     </span>
                     <time dateTime={item.date} title={stamp(item.date)}>{day === "Today" || day === "Yesterday"
                       ? new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
                       : new Date(item.date).toLocaleDateString([], day === "Pinned" ? { month: "short", day: "numeric" } : { weekday: "short" })}</time>
                   </span>
-                  <span className="pz-snippet">{richText(item.body)}</span>
+                  <span className="pz-snippet">{highlightMatch(preview, term)}</span>
                 </button>)}
               </details>)}
             </div>

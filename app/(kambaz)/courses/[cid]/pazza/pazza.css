@@ -206,8 +206,8 @@
 
 .pz-feed-search { position: relative; min-width: 0; }
 .pz-feed-search svg { position: absolute; top: 50%; left: .6rem; transform: translateY(-50%); color: #58708b; pointer-events: none; }
-.pz .pz-feed-search input[type=search]:placeholder-shown { padding-inline-start: 1.9rem; }
-.pz-feed-search input:not(:placeholder-shown) + svg { display: none; }
+.pz .pz-feed-search input[type=search] { padding-inline-start: 1.9rem; }
+.pz-search-hit { color: inherit; background: #e0ecfb; border-radius: .12rem; font-weight: 750; }
 .pz .pz-search-results { padding: .3rem .6rem; color: #435b74; font-size: .78rem; }
 .pz-compose { background: #f5f8fc; border-bottom: 1px solid var(--edge); }
 .pz .pz-post-group > summary {
