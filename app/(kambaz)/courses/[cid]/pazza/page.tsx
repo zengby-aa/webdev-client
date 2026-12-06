@@ -143,29 +143,34 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
       <div className={sidebar ? "pz-layout" : "pz-layout pz-wide"}>
         <aside className="pz-feed" aria-label="Post list">
           <div className="pz-toolbar">
-            <button aria-expanded={sidebar} aria-controls="pazza-posts" onClick={() => setSidebar(!sidebar)}>{sidebar ? "◀ Hide posts" : "▶ Show posts"}</button>
+            <button className="pz-toggle" type="button" aria-expanded={sidebar} aria-controls="pazza-posts"
+              aria-label={sidebar ? "Hide posts" : "Show posts"} title={sidebar ? "Hide posts" : "Show posts"}
+              onClick={() => setSidebar(!sidebar)}>{sidebar ? "◀" : "▶"}</button>
+            {sidebar && <button className="pz-overview" aria-pressed={mode === "view" && !post}
+              onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>}
           </div>
-          {sidebar && <div className="pz-list" id="pazza-posts">
+          <div className="pz-list" id="pazza-posts" hidden={!sidebar}>
             <div className="pz-compose">
               <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>
-              <label><span className="sr-only">Search posts</span><input type="search" placeholder="Search titles or details" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+              <label><span className="sr-only">Search posts</span><input type="search" placeholder="Search posts" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
             </div>
-            <button className="pz-overview" aria-pressed={mode === "view" && !post} onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
-            {!filtered.length && <p>No matching posts.</p>}
-            {postGroups.map(([day, items]) => <details key={day} open>
-              <summary>{day}</summary>
-              {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
-                <span className="pz-item-heading">
-                  <strong>{item.title}</strong>
-                  <time dateTime={item.date} title={stamp(item.date)}>{day === "Today" || day === "Yesterday"
-                    ? new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-                    : new Date(item.date).toLocaleDateString([], day === "Pinned" ? { month: "short", day: "numeric" } : { weekday: "short" })}</time>
-                </span>
-                <small><span className="pz-role">{item.instructor ? "Instructor" : "Student"}</span>{item.unread && " · Unread"}</small>
-                <span className="pz-snippet">{richText(item.body)}</span>
-              </button>)}
-            </details>)}
-          </div>}
+            <div className="pz-post-rows">
+              {!filtered.length && <p>No matching posts.</p>}
+              {postGroups.map(([day, items]) => <details className="pz-post-group" key={day} open>
+                <summary>{day}</summary>
+                {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
+                  <span className="pz-item-heading">
+                    <strong>{item.title}</strong>
+                    <time dateTime={item.date} title={stamp(item.date)}>{day === "Today" || day === "Yesterday"
+                      ? new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+                      : new Date(item.date).toLocaleDateString([], day === "Pinned" ? { month: "short", day: "numeric" } : { weekday: "short" })}</time>
+                  </span>
+                  <small><span className="pz-role">{item.instructor ? "Instructor" : "Student"}</span>{item.unread && " · Unread"}</small>
+                  <span className="pz-snippet">{richText(item.body)}</span>
+                </button>)}
+              </details>)}
+            </div>
+          </div>
         </aside>
         <div className="pz-reading">
           <div className="pz-panel">
