@@ -64,6 +64,8 @@
 .pz .pz-table-grid button { height: 1.25rem; padding: 0; border: 1px solid var(--edge); border-radius: .12rem; }
 .pz .pz-table-grid button[data-highlighted=true] { background: #cce2fb; border-color: #7ba7d7; }
 .pz-table-size { text-align: center; padding-top: .25rem; color: #435b74; }
+.pz-table-actions { padding: .35rem .5rem; border-bottom: 1px solid var(--edge); }
+.pz .pz-table-actions button { padding: .2rem .45rem; font-size: .85rem; }
 .pz .pz-editor-symbols button { justify-content: center; padding-inline: .25rem; }
 .pz-tool-group { display: flex; gap: .15rem; padding-inline: .25rem; }
 .pz-tool-group + .pz-tool-group { border-inline-start: 1px solid var(--edge); }

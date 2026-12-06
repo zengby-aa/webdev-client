@@ -57,6 +57,8 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
       marks: ["bold", "italic", "underline", "bulletList", "orderedList", "blockquote", "codeBlock"]
         .filter((format) => editor?.isActive(format)),
       canDeleteTable: editor?.can().deleteTable() ?? false,
+      canDeleteRow: editor?.can().deleteRow() ?? false,
+      canDeleteColumn: editor?.can().deleteColumn() ?? false,
     }),
   });
   const format = [
@@ -118,14 +120,14 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
   ];
   const tableMenu = [
     { label: "Delete table", icon: FiMinus, disabled: !activeFormats?.canDeleteTable,
-      run: () => { if (editor?.commands.deleteTable()) editor.commands.focus(); } },
+      run: () => editor?.chain().deleteTable().focus().run() },
   ];
   const menuButton = ({ icon: Icon, label, run, disabled }: { label: string; icon?: IconType; run: () => void; disabled?: boolean }) =>
     <button key={label} type="button" disabled={!editor || disabled}
       onMouseDown={(event) => event.preventDefault()} onClick={(event) => {
         const menu = event.currentTarget.closest<HTMLDetailsElement>(".pz-editor-menus > details");
-        if (menu) menu.open = false;
         run();
+        if (menu) menu.open = false;
       }}>{Icon && <Icon aria-hidden="true" />}{label}</button>;
   return <div className="pz-editor">
     <div className="pz-editor-menus" role="group" aria-label="Editor menus">
@@ -198,6 +200,16 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
           </button>)}
       </div>)}
     </div>
+    {activeFormats?.canDeleteTable && <div className="pz-line pz-table-actions" role="group" aria-label="Edit selected table">
+      <button type="button" disabled={!activeFormats.canDeleteRow}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => editor?.chain().deleteRow().focus().run()}>Delete row</button>
+      <button type="button" disabled={!activeFormats.canDeleteColumn}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => editor?.chain().deleteColumn().focus().run()}>Delete column</button>
+      <button type="button" onMouseDown={(event) => event.preventDefault()}
+        onClick={() => editor?.chain().deleteTable().focus().run()}>Delete table</button>
+    </div>}
     <EditorContent editor={editor} />
     <dialog className="pz-link-dialog" ref={linkDialog} aria-labelledby={linkLabel} onKeyDown={(event) => {
       if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
