@@ -37,12 +37,29 @@
 .pz-options label { font-weight:400; }
 .pz-editor { border:1px solid var(--edge); border-radius:.4rem; }
 .pz-editor-menus, .pz .pz-tools { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; padding: .25rem .4rem; background: #f0f5fb; border-bottom: 1px solid var(--edge); }
-.pz-editor-menus { border-radius: .4rem .4rem 0 0; }
+.pz-editor-menus { gap: .75rem; border-radius: .4rem .4rem 0 0; }
 .pz-editor-menus details { position: relative; }
+.pz-editor-menus > details > summary { border: 1px solid var(--edge); border-radius: .35rem; background: white; }
+.pz-editor-menus > details[open] > summary { background: #dceafb; }
+.pz .pz-link-dialog { width: min(28rem, calc(100% - 2rem)); margin: auto; padding: 1rem; border: 1px solid var(--edge); border-radius: .5rem; }
+.pz-link-dialog::backdrop { background: #142b4855; }
+.pz-link-dialog label { display: block; margin-block: .65rem; }
+.pz-link-dialog input { display: block; width: 100%; }
+.pz-link-dialog .pz-line { justify-content: flex-end; }
+.pz-table-wrap, .pz-editor .tableWrapper { overflow-x: auto; }
+.pz-editor table, .pz-rich table { border-collapse: collapse; }
+.pz-editor td, .pz-editor th, .pz-rich td, .pz-rich th { min-width: 3rem; border: 1px solid var(--edge); padding: .25rem .5rem; vertical-align: top; }
+.pz-editor th, .pz-rich th { background: #edf3fb; }
+.pz-rich a, .pz-editor .tiptap a { color: var(--accent); text-decoration: underline; }
 .pz-editor-menus summary { list-style: none; padding: .2rem .55rem; font-size: .9rem; }
 .pz-editor-menus summary::-webkit-details-marker { display: none; }
 .pz-editor-menu { position: absolute; z-index: 2; top: 100%; left: 0; min-width: 8rem; padding: .25rem; background: white; border: 1px solid var(--edge); border-radius: .35rem; box-shadow: 0 4px 12px #142b4826; }
-.pz .pz-editor-menu button { display: block; width: 100%; border-color: transparent; text-align: left; }
+.pz .pz-editor-menu button { display: flex; align-items: center; gap: .55rem; width: 100%; border-color: transparent; text-align: left; white-space: nowrap; }
+.pz-editor-menu button svg { flex-shrink: 0; }
+.pz-editor-submenu { border-block: 1px solid var(--edge); padding: .2rem 0; }
+.pz-editor-submenu > button { padding-inline-start: 1.1rem; }
+.pz-editor-symbols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pz .pz-editor-symbols button { justify-content: center; padding-inline: .25rem; }
 .pz-tool-group { display: flex; gap: .15rem; padding-inline: .25rem; }
 .pz-tool-group + .pz-tool-group { border-inline-start: 1px solid var(--edge); }
 .pz .pz-tool-group button { display: grid; place-items: center; min-width: 2rem; min-height: 2rem; padding: .25rem; border-color: transparent; background: transparent; }

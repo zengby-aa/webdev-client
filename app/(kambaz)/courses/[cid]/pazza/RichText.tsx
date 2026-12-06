@@ -2,23 +2,57 @@
 
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { createElement, type ReactNode } from "react";
-import { FaBold, FaCode, FaItalic, FaListOl, FaListUl, FaQuoteLeft, FaRedo, FaUnderline, FaUndo } from "react-icons/fa";
-import { FiMinus } from "react-icons/fi";
+import { TableKit } from "@tiptap/extension-table";
+import { createElement, useId, useRef, useState, type ReactNode } from "react";
+import { FaBold, FaCode, FaItalic, FaListOl, FaListUl, FaParagraph, FaQuoteLeft, FaRedo, FaStrikethrough, FaUnderline, FaUndo } from "react-icons/fa";
+import { FiCalendar, FiGrid, FiLink, FiMinus, FiType } from "react-icons/fi";
+import type { IconType } from "react-icons";
 
 export const hasText = (value: string): boolean => /"text"\s*:\s*"[^"]*\S[^"]*"/.test(value);
 
+function webUrl(value: unknown) {
+  if (typeof value !== "string") return;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+  } catch {}
+}
+
 export function RichEditor({ initial, change }: { initial: string; change: (value: string) => void }) {
+  const linkDialog = useRef<HTMLDialogElement>(null);
+  const linkLabel = useId();
+  const [link, setLink] = useState({ url: "", text: "", error: false });
   const editor = useEditor({
-    extensions: [StarterKit.configure({ heading: { levels: [2, 3] } })],
+    extensions: [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false } }), TableKit],
     content: initial ? JSON.parse(initial) : undefined,
     immediatelyRender: false,
-    editorProps: { attributes: { "aria-label": "Details", role: "textbox", "aria-multiline": "true" } },
+    editorProps: {
+      attributes: { "aria-label": "Details", role: "textbox", "aria-multiline": "true" },
+      handleKeyDown(view, event) {
+        if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+        const { doc, selection, tr } = view.state;
+        const { $from } = selection;
+        if (!selection.empty || !$from.parent.isTextblock || !$from.depth) return false;
+
+        const backward = event.key === "Backspace" && $from.parentOffset === 0;
+        const forward = event.key === "Delete" && $from.parentOffset === $from.parent.content.size;
+        if (!backward && !forward) return false;
+
+        const boundary = backward ? $from.before() : $from.after();
+        const adjacent = doc.resolve(boundary);
+        const divider = backward ? adjacent.nodeBefore : adjacent.nodeAfter;
+        if (divider?.type.name !== "horizontalRule") return false;
+
+        const start = backward ? boundary - divider.nodeSize : boundary;
+        view.dispatch(tr.delete(start, start + divider.nodeSize).scrollIntoView());
+        return true;
+      },
+    },
     onUpdate: ({ editor }) => change(editor.isEmpty ? "" : JSON.stringify(editor.getJSON())),
   });
   const activeFormats = useEditorState({
     editor,
-    selector: ({ editor }) => ["bold", "italic", "underline", "bulletList", "orderedList", "blockquote", "codeBlock"]
+    selector: ({ editor }) => ["bold", "italic", "underline", "bulletList", "orderedList", "blockquote", "codeBlock", "table"]
       .filter((format) => editor?.isActive(format)),
   });
   const format = [
@@ -43,20 +77,85 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
       { label: "Redo", icon: FaRedo, run: () => editor?.chain().focus().redo().run() },
     ],
   ];
+  const formatMenu = [
+    ...format,
+    { label: "Strikethrough", icon: FaStrikethrough, run: () => editor?.chain().focus().toggleStrike().run() },
+    { label: "Inline code", icon: FaCode, run: () => editor?.chain().focus().toggleCode().run() },
+  ];
+  const blockFormats = [
+    { label: "Paragraph", icon: FaParagraph, run: () => editor?.chain().focus().setParagraph().run() },
+    { label: "Blockquote", icon: FaQuoteLeft, run: () => editor?.chain().focus().toggleBlockquote().run() },
+  ];
+  function saveLink() {
+    if (!editor) return;
+    const href = webUrl(link.url);
+    if (!href) {
+      setLink({ ...link, error: true });
+      return;
+    }
+    const { from, to, empty } = editor.state.selection;
+    const selectedText = editor.state.doc.textBetween(from, to, " ");
+    const text = link.text.trim();
+    linkDialog.current?.close();
+    if (empty || (text && text !== selectedText)) {
+      editor.chain().focus().insertContent({ type: "text", text: text || href, marks: [{ type: "link", attrs: { href } }] }).run();
+    } else {
+      editor.chain().focus().setLink({ href }).run();
+    }
+  }
+  const insertMenu = [
+    { label: "Link…", icon: FiLink, run: () => {
+      if (!editor) return;
+      const { from, to } = editor.state.selection;
+      setLink({ url: editor.getAttributes("link").href ?? "", text: editor.state.doc.textBetween(from, to, " "), error: false });
+      linkDialog.current?.showModal();
+    } },
+    insert[2],
+  ];
+  const inTable = Boolean(activeFormats?.includes("table"));
+  const tableMenu = [
+    { label: "Insert 3 × 3 table", icon: FiGrid, disabled: inTable, run: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    { label: "Add row below", icon: FiGrid, disabled: !inTable, run: () => editor?.chain().focus().addRowAfter().run() },
+    { label: "Add column after", icon: FiGrid, disabled: !inTable, run: () => editor?.chain().focus().addColumnAfter().run() },
+    { label: "Delete row", icon: FiMinus, disabled: !inTable, run: () => editor?.chain().focus().deleteRow().run() },
+    { label: "Delete column", icon: FiMinus, disabled: !inTable, run: () => editor?.chain().focus().deleteColumn().run() },
+    { label: "Delete table", icon: FiMinus, disabled: !inTable, run: () => editor?.chain().focus().deleteTable().run() },
+  ];
+  const menuButton = ({ icon: Icon, label, run, disabled }: { label: string; icon?: IconType; run: () => void; disabled?: boolean }) =>
+    <button key={label} type="button" disabled={!editor || disabled}
+      onMouseDown={(event) => event.preventDefault()} onClick={(event) => {
+        const menu = event.currentTarget.closest<HTMLDetailsElement>(".pz-editor-menus > details");
+        if (menu) menu.open = false;
+        run();
+      }}>{Icon && <Icon aria-hidden="true" />}{label}</button>;
   return <div className="pz-editor">
     <div className="pz-editor-menus" role="group" aria-label="Editor menus">
-      {[{ label: "Insert", items: insert }, { label: "Format", items: format }].map(({ label, items }) =>
+      {[{ label: "Insert", items: insertMenu }, { label: "Format", items: formatMenu }, { label: "Table", items: tableMenu }].map(({ label, items }) =>
         <details key={label} onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
         }}>
           <summary>{label}</summary>
           <div className="pz-editor-menu">
-            {items.map((item) => <button key={item.label} type="button" disabled={!editor}
-              onMouseDown={(event) => event.preventDefault()} onClick={(event) => {
-                const menu = event.currentTarget.closest("details");
-                if (menu) menu.open = false;
-                item.run();
-              }}>{item.label}</button>)}
+            {items.map(menuButton)}
+            {label === "Insert" && <>
+              <details className="pz-editor-submenu">
+                <summary>Special character</summary>
+                <div className="pz-editor-symbols">
+                  {["©", "®", "™", "°", "±", "×", "÷", "→", "∞", "π"].map((symbol) =>
+                    menuButton({ label: symbol, run: () => editor?.chain().focus().insertContent(symbol).run() }))}
+                </div>
+              </details>
+              {menuButton({ label: "Date and time", icon: FiCalendar,
+                run: () => editor?.chain().focus().insertContent(new Date().toLocaleString()).run() })}
+            </>}
+            {label === "Format" && <>
+              <details className="pz-editor-submenu">
+                <summary>Formats</summary>
+                {blockFormats.map(menuButton)}
+              </details>
+              {menuButton({ label: "Clear formatting", icon: FiType,
+                run: () => editor?.chain().focus().unsetAllMarks().clearNodes().run() })}
+            </>}
           </div>
         </details>)}
     </div>
@@ -71,19 +170,42 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
       </div>)}
     </div>
     <EditorContent editor={editor} />
+    <dialog className="pz-link-dialog" ref={linkDialog} aria-labelledby={linkLabel} onKeyDown={(event) => {
+      if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+        event.preventDefault();
+        saveLink();
+      }
+    }}>
+      <h3 id={linkLabel}>Insert link</h3>
+      <label>URL<input type="url" value={link.url} onChange={(event) => setLink({ ...link, url: event.target.value, error: false })} /></label>
+      <label>Text to display<input value={link.text} onChange={(event) => setLink({ ...link, text: event.target.value })} /></label>
+      {link.error && <p role="alert">Enter a valid http or https URL.</p>}
+      <div className="pz-line">
+        <button type="button" onClick={() => linkDialog.current?.close()}>Cancel</button>
+        <button type="button" className="pz-primary" onClick={saveLink}>Insert</button>
+      </div>
+    </dialog>
   </div>;
 }
 
-type RichNode = { type: string; text?: string; content?: RichNode[]; marks?: { type: string }[]; attrs?: { level?: number } };
-const tags: Record<string, string> = { paragraph: "p", bulletList: "ul", orderedList: "ol", listItem: "li", blockquote: "blockquote", codeBlock: "pre", hardBreak: "br", horizontalRule: "hr" };
+type RichNode = { type: string; text?: string; content?: RichNode[]; marks?: { type: string; attrs?: { href?: string } }[]; attrs?: { level?: number } };
+const tags: Record<string, string> = { paragraph: "p", bulletList: "ul", orderedList: "ol", listItem: "li", blockquote: "blockquote", codeBlock: "pre", hardBreak: "br", horizontalRule: "hr", tableRow: "tr", tableCell: "td", tableHeader: "th" };
 const marks: Record<string, string> = { bold: "strong", italic: "em", strike: "s", code: "code", underline: "u" };
 function renderNode(node: RichNode, key = 0): ReactNode {
   if (!node || typeof node !== "object") return null;
   if (node.type === "text") {
-    return <span key={key}>{(Array.isArray(node.marks) ? node.marks : []).reduce<ReactNode>((child, mark) =>
-      Object.hasOwn(marks, mark?.type) ? createElement(marks[mark.type], null, child) : child,
+    return <span key={key}>{(Array.isArray(node.marks) ? node.marks : []).reduce<ReactNode>((child, mark) => {
+      if (mark?.type === "link") {
+        const href = webUrl(mark.attrs?.href);
+        return href ? <a href={href} target="_blank" rel="noreferrer">{child}</a> : child;
+      }
+      return Object.hasOwn(marks, mark?.type) ? createElement(marks[mark.type], null, child) : child;
+    },
     typeof node.text === "string" ? node.text : "")}</span>;
   }
+  if (node.type === "table") return <div className="pz-table-wrap" key={key}>
+    <table><tbody>{Array.isArray(node.content) ? node.content.map(renderNode) : null}</tbody></table>
+  </div>;
   const tag = node.type === "heading" ? (node.attrs?.level === 3 ? "h3" : "h2") :
     Object.hasOwn(tags, node.type) ? tags[node.type] : "div";
   if (tag === "br" || tag === "hr") return createElement(tag, { key });
