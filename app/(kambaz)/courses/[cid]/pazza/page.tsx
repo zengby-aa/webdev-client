@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FiArrowLeft, FiCheck, FiChevronDown, FiEdit2, FiFileText, FiHelpCircle, FiLink2, FiMenu, FiMessageCircle, FiMoreVertical, FiSearch, FiThumbsUp } from "react-icons/fi";
 import SignInForm from "../../../account/SignInForm";
 import { useParams } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RichContent, RichEditor, editorValue, hasText, richText } from "./RichText";
 import { postGroup, postGroupLabel } from "./postGroup";
 import "./pazza.css";
@@ -61,8 +61,28 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
   const [selected, setSelected] = useState("");
   const [mode, setMode] = useState("view");
   const [sidebar, setSidebar] = useState(true);
+  const workspace = useRef<HTMLElement>(null);
+  const hasBoard = Boolean(board);
   const url = '/express-api/courses/' + encodeURIComponent(cid) + '/pazza';
   const selectionKey = board ? `pazza-selection:${cid}:${board.user.id}` : "";
+
+  useEffect(() => {
+    const element = workspace.current;
+    if (!hasBoard || !element) return;
+    const resize = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      element.style.setProperty("--pz-workspace-top", `${Math.max(0, top)}px`);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    const courseHeading = element.closest("#wd-courses")?.querySelector(":scope > h2");
+    if (courseHeading) observer.observe(courseHeading);
+    window.addEventListener("resize", resize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", resize);
+    };
+  }, [hasBoard]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -197,7 +217,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
     if (item.unread) void send({ action: "post:view", id: item.id });
   }
 
-  return <section className="pz" aria-busy={busy}>
+  return <section className="pz pz-workspace" ref={workspace} aria-busy={busy}>
     <div className="pz-sticky">
       <header className="pz-header">
         <div className="pz-header-identity">
@@ -317,7 +337,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
             </div>
           </div>
         </aside>
-        <div className="pz-reading">
+        <div className="pz-reading" key={mode + ":" + selected}>
           <div className="pz-panel">
           {mode === "new" || (mode === "edit" && post) ? <PostForm key={mode + selected} board={board} post={mode === "edit" ? post : undefined} busy={busy}
             manage={() => navigate("folders")} close={() => { if (mode === "new") setSelected(""); setMode("view"); }}
