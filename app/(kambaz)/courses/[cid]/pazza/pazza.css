@@ -231,3 +231,14 @@
 .pz .pz-item { display: grid; gap: .18rem; padding-block: .55rem; }
 .pz-item .pz-snippet { font-size: .8rem; line-height: 1.35; }
 .pz-item:focus-visible, .pz-post-group > summary:focus-visible { outline-offset: -2px; }
+
+.pz-feed-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem; min-width: 0; }
+.pz-feed-filters button { background: transparent; color: #385671; border-color: transparent; }
+.pz-feed-filters button[aria-pressed=true] { background: #dceafa; color: #173960; border-color: #b2cce6; }
+.pz .pz-feed-actions { border-bottom: 1px solid var(--edge); background: #fafbfd; }
+.pz .pz-feed-actions > summary { padding: .35rem .65rem; color: var(--accent); background: transparent; }
+.pz-feed-actions > div { padding: 0 .65rem .45rem; }
+.pz-feed-actions button { font-size: .8rem; }
+.pz .pz-item { grid-template-columns: minmax(0, 1fr) auto; }
+.pz-item-heading { grid-column: 1 / -1; }
+.pz-post-kind { justify-self: end; color: #416283; line-height: 1; }

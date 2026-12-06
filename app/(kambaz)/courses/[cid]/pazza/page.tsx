@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FiSearch } from "react-icons/fi";
+import { FiSearch, FiFileText, FiHelpCircle } from "react-icons/fi";
 import SignInForm from "../../../account/SignInForm";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -11,7 +11,7 @@ import "./pazza.css";
 type Member = { id: string; name: string; instructor: boolean };
 type Folder = { id: string; name: string };
 type Reply = { id: string; parent: string; kind: string; author: string; name: string; instructor: boolean; body: string; date: string; resolved: boolean };
-type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; audience: string[]; folders: string[]; date: string; views: number; unread: boolean; pinned?: boolean; replies: Reply[] };
+type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; audience: string[]; folders: string[]; date: string; views: number; unread: boolean; pinned?: boolean; updatedAt?: string; following?: boolean; replies: Reply[] };
 type Board = { user: Member; course: string; members: Member[]; folders: Folder[]; posts: Post[] };
 type Send = (command: Record<string, unknown>) => Promise<Board | null>;
 function postGroup(value: string) {
@@ -34,6 +34,9 @@ function postGroup(value: string) {
   return short(start) + " – " + short(end) + " (" + end.getFullYear() + ")";
 }
 
+const feedFilters = ["Unread", "Updated", "Unresolved", "Following"] as const;
+type FeedFilter = (typeof feedFilters)[number];
+
 const stamp = (date: string) => new Date(date).toLocaleString();
 const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
 
@@ -50,6 +53,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
   const [busy, setBusy] = useState(false);
   const [folder, setFolder] = useState("");
   const [query, setQuery] = useState("");
+  const [feedFilter, setFeedFilter] = useState<FeedFilter | "">("");
   const [selected, setSelected] = useState("");
   const [mode, setMode] = useState("view");
   const [sidebar, setSidebar] = useState(true);
@@ -98,7 +102,20 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
   if (!board) return <section className="pz"><h1>Pazza</h1><p role={error ? "alert" : "status"}>{error || "Loading course discussions…"}</p></section>;
   const post = board.posts.find((item) => item.id === selected);
   const term = query.trim().toLowerCase();
+  const matchesFeed = (item: Post) => {
+    switch (feedFilter) {
+      case "Unread": return item.unread;
+      case "Updated": return Boolean(item.updatedAt) || item.replies.length > 0;
+      case "Unresolved": return (
+        (item.type === "question" && !item.replies.some((reply) => reply.kind === "answer")) ||
+        item.replies.some((reply) => reply.kind === "discussion" && !reply.resolved)
+      );
+      case "Following": return item.following;
+      default: return true;
+    }
+  };
   const filtered = board.posts.filter((item) =>
+    matchesFeed(item) &&
     (!folder || item.folders.includes(folder)) &&
     (!term || (item.title + " " + richText(item.body)).toLowerCase().includes(term)),
   );
@@ -168,14 +185,23 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
             <button className="pz-toggle" type="button" aria-expanded={sidebar} aria-controls="pazza-posts"
               aria-label={sidebar ? "Hide posts" : "Show posts"} title={sidebar ? "Hide posts" : "Show posts"}
               onClick={() => setSidebar(!sidebar)}>{sidebar ? "◀" : "▶"}</button>
-            {sidebar && <button className="pz-overview" aria-pressed={mode === "view" && !post}
-              onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>}
+            {sidebar && <div className="pz-feed-filters" role="group" aria-label="Filter posts">
+              {feedFilters.map((filter) => <button key={filter} type="button" aria-pressed={feedFilter === filter}
+                onClick={() => setFeedFilter(feedFilter === filter ? "" : filter)}>{filter}</button>)}
+            </div>}
           </div>
           <div className="pz-list" id="pazza-posts" hidden={!sidebar}>
             <div className="pz-compose">
               <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>
               <label className="pz-feed-search"><span className="sr-only">Search posts</span><FiSearch aria-hidden="true" /><input type="search" placeholder="Search posts" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
             </div>
+            <details className="pz-feed-actions">
+              <summary>Show Actions</summary>
+              <div className="pz-line">
+                <button type="button" onClick={() => { setQuery(""); setFolder(""); setFeedFilter(""); }}>Clear filters</button>
+                <button type="button" onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
+              </div>
+            </details>
             <div className="pz-post-rows">
               {!filtered.length && <p>No matching posts.</p>}
               {postGroups.map(([day, items]) => <details className="pz-post-group" key={day} open>
@@ -204,7 +230,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
             save={async (fields) => {
               const data = await send({ ...fields, action: mode === "edit" ? "post:edit" : "post:add", id: selected });
               if (data) {
-                if (mode === "new") { setSelected(data.posts[0]?.id ?? ""); setFolder(""); setQuery(""); setSidebar(true); }
+                if (mode === "new") { setSelected(data.posts[0]?.id ?? ""); setFolder(""); setQuery(""); setFeedFilter(""); setSidebar(true); }
                 setMode("view");
               }
             }} /> : post ? <article key={post.id}>
@@ -212,6 +238,10 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               <h2>{post.title}</h2>
               <p className="pz-meta">{post.name} · {stamp(post.date)} · {board.folders.filter((item) => post.folders.includes(item.id)).map((item) => item.name).join(", ")}</p>
               <RichContent value={post.body} />
+              <button type="button" disabled={busy} aria-pressed={Boolean(post.following)}
+                onClick={() => void send({ action: "post:follow", id: post.id, following: !post.following })}>
+                {post.following ? "Unfollow post" : "Follow post"}
+              </button>
               {board.user.instructor && <button type="button" disabled={busy} onClick={() => void send({ action: "post:pin", id: post.id, pinned: !post.pinned })}>
                 {post.pinned ? "Unpin post" : "Pin post"}
               </button>}
