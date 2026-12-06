@@ -4,11 +4,12 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
+import { NodeSelection } from "@tiptap/pm/state";
 import { createElement, useId, useRef, useState, type ReactNode } from "react";
 import { FaBold, FaCode, FaItalic, FaListOl, FaListUl, FaParagraph, FaQuoteLeft, FaRedo, FaStrikethrough, FaUnderline, FaUndo } from "react-icons/fa";
 import { FiCalendar, FiLink, FiMinus, FiType } from "react-icons/fi";
 import type { IconType } from "react-icons";
-import { TbColumnInsertLeft, TbColumnInsertRight, TbColumnRemove, TbRowInsertBottom, TbRowInsertTop, TbRowRemove, TbTableOff } from "react-icons/tb";
+import { TbColumnInsertLeft, TbColumnInsertRight, TbColumnRemove, TbRowInsertBottom, TbRowInsertTop, TbRowRemove, TbTable, TbTableOff } from "react-icons/tb";
 
 export const hasText = (value: string): boolean => /"text"\s*:\s*"[^"]*\S[^"]*"/.test(value);
 
@@ -26,7 +27,8 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
   const [link, setLink] = useState({ url: "", text: "", error: false });
   const [tableSize, setTableSize] = useState({ rows: 0, cols: 0 });
   const editor = useEditor({
-    extensions: [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false } }), TableKit],
+    extensions: [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false } }),
+      TableKit.configure({ table: { allowTableNodeSelection: true, resizable: true } })],
     content: initial ? JSON.parse(initial) : undefined,
     immediatelyRender: false,
     editorProps: {
@@ -34,6 +36,11 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
       handleKeyDown(view, event) {
         if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
         const { doc, selection, tr } = view.state;
+        if (selection instanceof NodeSelection && selection.node.type.name === "table" &&
+          (event.key === "Backspace" || event.key === "Delete")) {
+          view.dispatch(tr.deleteSelection().scrollIntoView());
+          return true;
+        }
         const { $from } = selection;
         if (!selection.empty || !$from.parent.isTextblock || !$from.depth) return false;
 
@@ -58,6 +65,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
     selector: ({ editor }) => ({
       marks: ["bold", "italic", "underline", "bulletList", "orderedList", "blockquote", "codeBlock"]
         .filter((format) => editor?.isActive(format)),
+      tableSelected: editor?.state.selection instanceof NodeSelection && editor.state.selection.node.type.name === "table",
       canDeleteTable: editor?.can().deleteTable() ?? false,
       canDeleteRow: editor?.can().deleteRow() ?? false,
       canDeleteColumn: editor?.can().deleteColumn() ?? false,
@@ -121,8 +129,10 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
     insert[2],
   ];
   const tableMenu = [
-    { label: "Delete table", icon: FiMinus, disabled: !activeFormats?.canDeleteTable,
-      run: () => editor?.chain().deleteTable().focus().run() },
+    { label: "Delete table", icon: FiMinus, disabled: !(activeFormats?.canDeleteTable || activeFormats?.tableSelected),
+      run: () => activeFormats?.tableSelected
+        ? editor?.chain().deleteSelection().focus().run()
+        : editor?.chain().deleteTable().focus().run() },
   ];
   const menuButton = ({ icon: Icon, label, run, disabled }: { label: string; icon?: IconType; run: () => void; disabled?: boolean }) =>
     <button key={label} type="button" disabled={!editor || disabled}
@@ -147,7 +157,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
                   const cols = index % 8 + 1;
                   return <button key={index} type="button" aria-label={`Insert table with ${rows} rows and ${cols} columns`}
                     data-highlighted={rows <= tableSize.rows && cols <= tableSize.cols}
-                    tabIndex={index === 0 ? 0 : -1} disabled={!editor || activeFormats?.canDeleteTable}
+                    tabIndex={index === 0 ? 0 : -1} disabled={!editor || activeFormats?.canDeleteTable || activeFormats?.tableSelected}
                     onMouseEnter={() => setTableSize({ rows, cols })}
                     onFocus={() => setTableSize({ rows, cols })}
                     onKeyDown={(event) => {
@@ -204,11 +214,21 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
     </div>
     {editor && <BubbleMenu editor={editor} pluginKey="pazzaTableActions" updateDelay={0}
       shouldShow={({ editor, view, element }) =>
-        (view.hasFocus() || element.contains(element.ownerDocument.activeElement)) && editor.can().deleteTable()}
+        (view.hasFocus() || element.contains(element.ownerDocument.activeElement)) &&
+        (editor.can().deleteTable() || (editor.state.selection instanceof NodeSelection && editor.state.selection.node.type.name === "table"))}
       options={{ placement: "bottom-start", offset: 8, flip: true, shift: { padding: 8 } }}
       className="pz-table-actions" role="group" aria-label="Edit selected table">
       {[
-        { label: "Delete table", icon: TbTableOff, run: () => editor.chain().deleteTable().focus().run() },
+        { label: "Select table", icon: TbTable, disabled: activeFormats?.tableSelected, run: () => {
+          const { $from } = editor.state.selection;
+          for (let depth = $from.depth; depth > 0; depth--) {
+            if ($from.node(depth).type.name === "table") {
+              editor.chain().setNodeSelection($from.before(depth)).focus().run();
+              break;
+            }
+          }
+        } },
+        { ...tableMenu[0], icon: TbTableOff },
         { label: "Insert row above", icon: TbRowInsertTop, run: () => editor.chain().addRowBefore().focus().run() },
         { label: "Insert row below", icon: TbRowInsertBottom, run: () => editor.chain().addRowAfter().focus().run() },
         { label: "Delete row", icon: TbRowRemove, disabled: !activeFormats?.canDeleteRow, run: () => editor.chain().deleteRow().focus().run() },
@@ -216,7 +236,8 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
         { label: "Insert column right", icon: TbColumnInsertRight, run: () => editor.chain().addColumnAfter().focus().run() },
         { label: "Delete column", icon: TbColumnRemove, disabled: !activeFormats?.canDeleteColumn, run: () => editor.chain().deleteColumn().focus().run() },
       ].map(({ label, icon: Icon, run, disabled }) =>
-        <button type="button" key={label} title={label} aria-label={label} disabled={disabled}
+        <button type="button" key={label} title={label} aria-label={label}
+          disabled={disabled || (activeFormats?.tableSelected && label !== "Delete table")}
           onMouseDown={(event) => event.preventDefault()} onClick={run}><Icon aria-hidden="true" /></button>)}
     </BubbleMenu>}
     <EditorContent editor={editor} />
@@ -238,7 +259,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
   </div>;
 }
 
-type RichNode = { type: string; text?: string; content?: RichNode[]; marks?: { type: string; attrs?: { href?: string } }[]; attrs?: { level?: number } };
+type RichNode = { type: string; text?: string; content?: RichNode[]; marks?: { type: string; attrs?: { href?: string } }[]; attrs?: { level?: number; colwidth?: number[] } };
 const tags: Record<string, string> = { paragraph: "p", bulletList: "ul", orderedList: "ol", listItem: "li", blockquote: "blockquote", codeBlock: "pre", hardBreak: "br", horizontalRule: "hr", tableRow: "tr", tableCell: "td", tableHeader: "th" };
 const marks: Record<string, string> = { bold: "strong", italic: "em", strike: "s", code: "code", underline: "u" };
 function renderNode(node: RichNode, key = 0): ReactNode {
@@ -259,7 +280,11 @@ function renderNode(node: RichNode, key = 0): ReactNode {
   const tag = node.type === "heading" ? (node.attrs?.level === 3 ? "h3" : "h2") :
     Object.hasOwn(tags, node.type) ? tags[node.type] : "div";
   if (tag === "br" || tag === "hr") return createElement(tag, { key });
-  return createElement(tag, { key }, Array.isArray(node.content) ? node.content.map(renderNode) : null);
+  const width = (tag === "td" || tag === "th") && Array.isArray(node.attrs?.colwidth)
+    ? node.attrs.colwidth.filter((size) => Number.isFinite(size) && size > 0).reduce((total, size) => total + size, 0)
+    : 0;
+  return createElement(tag, { key, style: width ? { minWidth: width } : undefined },
+    Array.isArray(node.content) ? node.content.map(renderNode) : null);
 }
 
 export function RichContent({ value }: { value: string }) {
