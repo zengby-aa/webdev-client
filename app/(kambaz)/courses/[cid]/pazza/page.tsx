@@ -247,7 +247,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
         <div className="pz-reading">
           <div className="pz-panel">
           {mode === "new" || (mode === "edit" && post) ? <PostForm key={mode + selected} board={board} post={mode === "edit" ? post : undefined} busy={busy}
-            manage={() => setMode("manage")} close={() => { setSelected(""); setMode("view"); }}
+            manage={() => setMode("manage")} close={() => { if (mode === "new") setSelected(""); setMode("view"); }}
             save={async (fields) => {
               const data = await send({ ...fields, action: mode === "edit" ? "post:edit" : "post:add", id: selected });
               if (data) {
@@ -275,6 +275,13 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                       setSidebar(true);
                     }}>{item.name}</button></li>)}
               </ul>
+              <div className="pz-line pz-actions">
+              {canEdit(post.author) && <>
+                <button type="button" disabled={busy} onClick={() => setMode("edit")}>Edit</button>
+                <button type="button" disabled={busy} onClick={async () => {
+                  if (window.confirm("Delete this post and its replies?") && await send({ action: "post:delete", id: post.id })) setSelected("");
+                }}>Delete</button>
+              </>}
               <button type="button" disabled={busy} aria-pressed={Boolean(post.following)}
                 onClick={() => void send({ action: "post:follow", id: post.id, following: !post.following })}>
                 {post.following ? "Unfollow post" : "Follow post"}
@@ -282,9 +289,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               {board.user.instructor && <button type="button" disabled={busy} onClick={() => void send({ action: "post:pin", id: post.id, pinned: !post.pinned })}>
                 {post.pinned ? "Unpin post" : "Pin post"}
               </button>}
-              {canEdit(post.author) && <EntryActions edit={() => setMode("edit")} remove={async () => {
-                if (window.confirm("Delete this post and its replies?") && await send({ action: "post:delete", id: post.id })) setSelected("");
-              }} />}
+              </div>
               {post.type === "question" && [false, true].map((instructor) => {
                 const matching = post.replies.filter((item) => item.kind === "answer" && item.instructor === instructor);
                 return <section className="pz-section" key={String(instructor)}>
@@ -324,21 +329,24 @@ function PostForm({ board, post, busy, close, manage, save }: {
   const [title, setTitle] = useState(post?.title ?? "");
   const [body, setBody] = useState(post?.body ?? "");
   const [folders, setFolders] = useState(post?.folders ?? []);
-  const [audience, setAudience] = useState(post?.audience ?? []);
+  const [audience, setAudience] = useState(post?.audience.length ? post.audience : ["@instructors"]);
   const [privatePost, setPrivatePost] = useState(Boolean(post?.audience.length));
   const [submitted, setSubmitted] = useState(false);
   const [recipientQuery, setRecipientQuery] = useState("");
-  const recipients = [{ id: "@instructors", name: "All Instructors", instructor: true }, ...board.members];
-  const matches = recipients.filter((person) => person.name.toLowerCase().includes(recipientQuery.trim().toLowerCase()));
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const recipients = [{ id: "@instructors", name: "All Instructors", instructor: true },
+    ...board.members.toSorted((a, b) => Number(b.instructor) - Number(a.instructor))];
+  const matches = recipients.filter((person) => !audience.includes(person.id) &&
+    person.name.toLowerCase().includes(recipientQuery.trim().toLowerCase()));
+  const summaryInvalid = submitted && !title.trim();
+  const detailsInvalid = submitted && !hasText(body);
   async function submit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
     if (!title.trim() || !hasText(body) || !folders.length || (privatePost && !audience.length)) return;
-    await save({ title, body, folders, audience, private: privatePost, type });
+    await save({ title, body, folders, audience: privatePost ? audience : [], private: privatePost, type });
   }
-  return <form className="pz-form pz-post-form" onSubmit={submit}>
-    <h2>{post ? "Edit Post" : "New Post"}</h2>
-    <div className="pz-post-field" role="group" aria-labelledby="pz-post-type">
+  const postType = <div className="pz-post-field" role="group" aria-labelledby="pz-post-type">
       <span id="pz-post-type" className="pz-field-label">Post Type</span>
       <div className="pz-type-options">
         <label><input type="radio" name="post-type" checked={type === "question"} onChange={() => setType("question")} />
@@ -347,69 +355,90 @@ function PostForm({ board, post, busy, close, manage, save }: {
         <label><input type="radio" name="post-type" checked={type === "note"} onChange={() => setType("note")} />
           <span>Note<small>Share information</small></span>
         </label>
-        <label>
+        {!post && <label>
           <input type="radio" name="post-type" disabled />
           <span>Poll / In-Class Response<small>Unavailable</small></span>
-        </label>
+        </label>}
       </div>
-    </div>
-    <div className="pz-post-field" role="group" aria-labelledby="pz-post-audience">
-      <span id="pz-post-audience" className="pz-field-label">Post To</span>
+    </div>;
+  const postAudience = <div className="pz-post-field" role="group" aria-labelledby="pz-post-audience">
+      <span id="pz-post-audience" className="pz-field-label">Post To*</span>
       <div className="pz-post-value">
         <div className="pz-options">
           <label><input type="radio" name="post-audience" checked={!privatePost} onChange={() => setPrivatePost(false)} /> Entire Class</label>
           <label><input type="radio" name="post-audience" checked={privatePost} onChange={() => setPrivatePost(true)} /> Individual Students/Instructors</label>
         </div>
         {privatePost && <div className="pz-recipients">
+          <div className="pz-recipient-row">
+            <div className="pz-recipient-picker"
+              onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPickerOpen(false); }}
+              onKeyDown={(event) => { if (event.key === "Escape") setPickerOpen(false); }}>
+              <div className="pz-recipient-input">
+                <label className="sr-only" htmlFor="pz-recipient-search">Search recipients</label>
+                <input id="pz-recipient-search" type="search" placeholder="Enter one or more names…" value={recipientQuery}
+                  onFocus={() => setPickerOpen(true)} onClick={() => setPickerOpen(true)}
+                  onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setPickerOpen(true); } }}
+                  onChange={(event) => { setRecipientQuery(event.target.value); setPickerOpen(true); }} />
+                <button type="button" aria-label="Toggle recipients" aria-expanded={pickerOpen}
+                  aria-controls="pz-recipient-results" onClick={() => setPickerOpen(!pickerOpen)}>⌄</button>
+              </div>
+              <div id="pz-recipient-results" className="pz-recipient-results" role="group" aria-label="Course recipients" hidden={!pickerOpen}>
+                {matches.map((person) => <button type="button" key={person.id} onClick={() => {
+                  setAudience((selected) => [...selected, person.id]);
+                  setRecipientQuery("");
+                  setPickerOpen(false);
+                }}>
+                  <span className="pz-recipient-avatar" aria-hidden="true">
+                    {person.name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toUpperCase()}
+                  </span>
+                  <span className="pz-recipient-name">{person.name}</span>
+                  {person.id !== "@instructors" && <small>{person.instructor ? "Instructor / TA" : "Student"}</small>}
+                </button>)}
+                {!matches.length && <p role="status">No matching recipients.</p>}
+              </div>
+            </div>
+            <small className="pz-recipient-hint">Select “All Instructors” to include all instructors.</small>
+          </div>
           {audience.length > 0 && <ul className="pz-options pz-recipient-tags" aria-label="Selected recipients">
             {audience.map((id) => {
               const name = recipients.find((person) => person.id === id)?.name ?? "Former course member";
               return <li key={id}><button type="button" aria-label={"Remove " + name} onClick={() => setAudience(toggle(audience, id))}>{name} ×</button></li>;
             })}
           </ul>}
-          <details className="pz-recipient-picker">
-            <summary>Choose recipients</summary>
-            <div className="pz-recipient-menu">
-              <label className="sr-only" htmlFor="pz-recipient-search">Search recipients</label>
-              <input id="pz-recipient-search" type="search" placeholder="Search by name" value={recipientQuery}
-                onChange={(event) => setRecipientQuery(event.target.value)} />
-              <div className="pz-recipient-results" role="group" aria-label="Course recipients">
-                {matches.map((person) => <label key={person.id}>
-                  <input type="checkbox" checked={audience.includes(person.id)} onChange={() => setAudience(toggle(audience, person.id))} />
-                  <span>{person.name}</span>
-                  {person.id !== "@instructors" && <small>{person.instructor ? "Instructor" : "Student"}</small>}
-                </label>)}
-                {!matches.length && <p role="status">No matching recipients.</p>}
-              </div>
-            </div>
-          </details>
           {submitted && !audience.length && <p role="alert">Select at least one recipient.</p>}
         </div>}
       </div>
-    </div>
-    <div className="pz-post-field" role="group" aria-labelledby="pz-post-folders">
-      <span id="pz-post-folders" className="pz-field-label">Select Folders</span>
+    </div>;
+  const postFolders = <div className="pz-post-field" role="group" aria-labelledby="pz-post-folders">
+      <span id="pz-post-folders" className="pz-field-label">Select Folder(s)*</span>
       <div className="pz-post-value">
         <div className="pz-options pz-folder-tags">{board.folders.map((item) => <button key={item.id} type="button"
           aria-pressed={folders.includes(item.id)} onClick={() => setFolders(toggle(folders, item.id))}>{item.name}</button>)}</div>
         {board.user.instructor && <button type="button" onClick={manage}>Manage folders</button>}
         {submitted && !folders.length && <p role="alert">Select at least one folder.</p>}
       </div>
-    </div>
+    </div>;
+  const postContent = <>
     <div className="pz-post-field">
-      <label className="pz-field-label" htmlFor="pz-post-summary">Summary</label>
+      <label className="pz-field-label" htmlFor="pz-post-summary">Summary*</label>
       <div className="pz-post-value">
-        <input id="pz-post-summary" maxLength={100} value={title} placeholder="Summarize your post in 100 characters or fewer" onChange={(event) => setTitle(event.target.value)} />
-        {submitted && !title.trim() && <p role="alert">Enter a summary.</p>}
+        <input id="pz-post-summary" maxLength={100} value={title} aria-required="true" aria-invalid={summaryInvalid}
+          aria-describedby={summaryInvalid ? "pz-summary-error" : undefined}
+          placeholder="Summarize your post in 100 characters or fewer" onChange={(event) => setTitle(event.target.value)} />
+        {summaryInvalid && <p id="pz-summary-error" role="alert">Enter a summary.</p>}
       </div>
     </div>
     <div className="pz-post-field" role="group" aria-labelledby="pz-post-details">
-      <span id="pz-post-details" className="pz-field-label">Details</span>
+      <span id="pz-post-details" className="pz-field-label">Details*</span>
       <div className="pz-post-value">
         <RichEditor initial={post?.body ?? ""} change={setBody} />
-        {submitted && !hasText(body) && <p role="alert">Enter details for your post.</p>}
+        {detailsInvalid && <p role="alert">Enter details for your post.</p>}
       </div>
     </div>
+  </>;
+  return <form className={post ? "pz-form pz-post-form pz-edit-post" : "pz-form pz-post-form"} onSubmit={submit}>
+    <h2>{post ? "Edit Post" : "New Post"}</h2>
+    {post ? <>{postContent}{postFolders}{postType}{postAudience}</> : <>{postType}{postAudience}{postFolders}{postContent}</>}
     <div className="pz-post-field">
       <div className="pz-line pz-post-buttons">
         <button className="pz-primary" disabled={busy}>{post ? "Save Changes" : type === "note" ? "Post My Note" : "Post My Question"}</button>
@@ -417,13 +446,6 @@ function PostForm({ board, post, busy, close, manage, save }: {
       </div>
     </div>
   </form>;
-}
-
-function EntryActions({ edit, remove }: { edit: () => void; remove: () => void }) {
-  return <div className="pz-line pz-actions">
-    <button onClick={edit}>Edit</button>
-    <details><summary>Actions</summary><div className="pz-line"><button onClick={edit}>Edit</button><button onClick={remove}>Delete</button></div></details>
-  </div>;
 }
 
 function ResponseForm({ label, initial = "", busy, save, cancel }: {
