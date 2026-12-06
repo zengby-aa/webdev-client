@@ -9,7 +9,7 @@ import "./pazza.css";
 type Member = { id: string; name: string; instructor: boolean };
 type Folder = { id: string; name: string };
 type Reply = { id: string; parent: string; kind: string; author: string; name: string; instructor: boolean; body: string; date: string; resolved: boolean };
-type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; audience: string[]; folders: string[]; date: string; views: number; unread: boolean; replies: Reply[] };
+type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; audience: string[]; folders: string[]; date: string; views: number; unread: boolean; pinned?: boolean; replies: Reply[] };
 type Board = { user: Member; course: string; members: Member[]; folders: Folder[]; posts: Post[] };
 type Send = (command: Record<string, unknown>) => Promise<Board | null>;
 function postGroup(value: string) {
@@ -21,7 +21,9 @@ function postGroup(value: string) {
   if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
   const monday = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate() - ((day.getDay() + 6) % 7));
   const start = monday(date);
-  const lastWeek = monday(today);
+  const thisWeek = monday(today);
+  if (+start === +thisWeek) return "This Week";
+  const lastWeek = new Date(thisWeek);
   lastWeek.setDate(lastWeek.getDate() - 7);
   if (+start === +lastWeek) return "Last Week";
   const end = new Date(start);
@@ -98,7 +100,10 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
     (!folder || item.folders.includes(folder)) &&
     (!term || (item.title + " " + richText(item.body)).toLowerCase().includes(term)),
   );
-  const groups = Map.groupBy(filtered, (item) => postGroup(item.date));
+  const groups = Map.groupBy(filtered, (item) => item.pinned ? "Pinned" : postGroup(item.date));
+  const pinned = groups.get("Pinned");
+  groups.delete("Pinned");
+  const postGroups = pinned ? [["Pinned", pinned] as const, ...groups] : [...groups];
   const answers = board.posts.flatMap((item) => item.replies.filter((reply) => reply.kind === "answer"));
   const stats = [
     ["Unread posts", board.posts.filter((item) => item.unread).length],
@@ -147,14 +152,14 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
             </div>
             <button className="pz-overview" aria-pressed={mode === "view" && !post} onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
             {!filtered.length && <p>No matching posts.</p>}
-            {[...groups].map(([day, items]) => <details key={day} open>
+            {postGroups.map(([day, items]) => <details key={day} open>
               <summary>{day}</summary>
               {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
                 <span className="pz-item-heading">
                   <strong>{item.title}</strong>
                   <time dateTime={item.date} title={stamp(item.date)}>{day === "Today" || day === "Yesterday"
                     ? new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-                    : new Date(item.date).toLocaleDateString([], { weekday: "short" })}</time>
+                    : new Date(item.date).toLocaleDateString([], day === "Pinned" ? { month: "short", day: "numeric" } : { weekday: "short" })}</time>
                 </span>
                 <small><span className="pz-role">{item.instructor ? "Instructor" : "Student"}</span>{item.unread && " · Unread"}</small>
                 <span className="pz-snippet">{richText(item.body)}</span>
@@ -173,10 +178,13 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                 setMode("view");
               }
             }} /> : post ? <article key={post.id}>
-              <div className="pz-line"><span className="pz-type">{post.type}</span><span>{post.views} {post.views === 1 ? "view" : "views"}</span>{post.audience.length > 0 && <span>Private post</span>}</div>
+              <div className="pz-line"><span className="pz-type">{post.type}</span><span>{post.views} {post.views === 1 ? "view" : "views"}</span>{post.audience.length > 0 && <span>Private post</span>}{post.pinned && <span>Pinned</span>}</div>
               <h2>{post.title}</h2>
               <p className="pz-meta">{post.name} · {stamp(post.date)} · {board.folders.filter((item) => post.folders.includes(item.id)).map((item) => item.name).join(", ")}</p>
               <RichContent value={post.body} />
+              {board.user.instructor && <button type="button" disabled={busy} onClick={() => void send({ action: "post:pin", id: post.id, pinned: !post.pinned })}>
+                {post.pinned ? "Unpin post" : "Pin post"}
+              </button>}
               {canEdit(post.author) && <EntryActions edit={() => setMode("edit")} remove={async () => {
                 if (window.confirm("Delete this post and its replies?") && await send({ action: "post:delete", id: post.id })) setSelected("");
               }} />}
