@@ -38,6 +38,7 @@ function searchPost(post: Post, term: string) {
 }
 
 const stamp = (date: string) => new Date(date).toLocaleString();
+const unresolvedCount = (post: Post) => post.replies.filter((reply) => reply.kind === "discussion" && !reply.resolved).length;
 const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
 
 export default function PazzaPage() {
@@ -115,7 +116,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
       case "Updated": return Boolean(item.updatedAt) || item.replies.length > 0;
       case "Unresolved": return (
         (item.type === "question" && !item.replies.some((reply) => reply.kind === "answer")) ||
-        item.replies.some((reply) => reply.kind === "discussion" && !reply.resolved)
+        unresolvedCount(item) > 0
       );
       case "Following": return item.following;
       default: return true;
@@ -225,7 +226,9 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                   if (element && mode === "view" && items.some(({ post }) => post.id === selected)) element.open = true;
                 }}>
                 <summary>{postGroupLabel(day)}</summary>
-                {items.map(({ post: item, preview }) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
+                {items.map(({ post: item, preview }) => {
+                  const unresolved = unresolvedCount(item);
+                  return <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
                   <span className="pz-item-heading">
                     <span className="pz-item-title">
                       {item.unread && <span className="pz-unread"><span className="sr-only">Unread</span></span>}
@@ -239,7 +242,11 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                         : new Date(item.date).toLocaleDateString([], day === "Pinned" ? { month: "short", day: "numeric" } : { weekday: "short" })}</time>
                   </span>
                   <span className="pz-snippet">{highlightMatch(preview, term)}</span>
-                </button>)}
+                  {unresolved > 0 && <span className="pz-unresolved-count">
+                    {unresolved} unresolved {unresolved === 1 ? "follow-up" : "follow-ups"}
+                  </span>}
+                </button>;
+                })}
               </details>)}
             </div>
           </div>
@@ -292,13 +299,15 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               </div>
               {post.type === "question" && [false, true].map((instructor) => {
                 const matching = post.replies.filter((item) => item.kind === "answer" && item.instructor === instructor);
-                return <section className="pz-section" key={String(instructor)}>
-                  <h3>{instructor ? "Instructor’s Answers" : "Student’s Answers"}</h3>
+                return <section className={`pz-section pz-reply-section ${instructor ? "pz-instructor-answer" : "pz-student-answer"}`} key={String(instructor)}>
+                  <h3 className="pz-line"><span className="pz-answer-badge" aria-hidden="true">{instructor ? "I" : "S"}</span>
+                    {instructor ? "Instructors’ Answer" : "Students’ Answer"}
+                  </h3>
                   {matching.map((item) => <ReplyEntry key={item.id} item={item} post={post} canEdit={canEdit} send={send} busy={busy} />)}
                   {!matching.length && (board.user.instructor === instructor ? <ResponseForm label="Write an answer" busy={busy} save={async (body) => !!await send({ action: "reply:add", id: post.id, kind: "answer", body })} /> : <p>No answers yet.</p>)}
                 </section>;
               })}
-              <section className="pz-section">
+              <section className="pz-section pz-reply-section pz-followup-section">
                 <h3 className="pz-line"><FiMessageCircle aria-hidden="true" />
                   {discussions.length} Follow-up {discussions.length === 1 ? "Discussion" : "Discussions"}
                 </h3>
@@ -482,8 +491,11 @@ function ReplyEntry({ item, post, send, canEdit, busy, depth = 0 }: {
     <div className="pz-reply-header">
     {item.kind === "discussion" && <div className="pz-line pz-discussion-status" data-resolved={Boolean(item.resolved)}>
       <strong>{item.resolved ? "Resolved" : "Unresolved"}</strong>
-      {canEdit(item.author) && <button role="switch" aria-label="Mark discussion resolved" aria-checked={Boolean(item.resolved)}
-        disabled={busy} onClick={() => void mutate("reply:resolve", { resolved: !item.resolved })}>{item.resolved ? "✓" : "×"}</button>}
+      {canEdit(item.author) && <button type="button" role="switch" aria-label="Resolved" aria-checked={Boolean(item.resolved)}
+        title={item.resolved ? "Mark as Unresolved" : "Mark as Resolved"}
+        disabled={busy} onClick={() => void mutate("reply:resolve", { resolved: !item.resolved })}>
+        <span aria-hidden="true">{item.resolved ? "✓" : "×"}</span>
+      </button>}
     </div>}
       <div className="pz-line pz-reply-controls">
         {copyStatus && <small role="status">{copyStatus}</small>}

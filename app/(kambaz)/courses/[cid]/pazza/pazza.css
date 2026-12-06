@@ -43,7 +43,17 @@
 .pz .pz-reply-menu button { width: 100%; text-align: left; border-color: transparent; }
 .pz-discussion-status { margin-bottom: .45rem; color: #9e2e28; }
 .pz-discussion-status[data-resolved=true] { color: #236041; }
-.pz .pz-discussion-status [role=switch] { order: -1; min-width: 2rem; padding: .1rem .45rem; border-radius: 1rem; color: inherit; }
+.pz .pz-discussion-status [role=switch] { order: -1; position: relative; width: 2.55rem; height: 1.4rem; padding: 0 .3rem 0 1.14rem; border-radius: 1rem; color: #435b74; line-height: 1; }
+.pz .pz-discussion-status [role=switch]::before { content: ""; position: absolute; inset: .2rem auto .2rem .2rem; aspect-ratio: 1; border-radius: 50%; background: currentColor; }
+.pz .pz-discussion-status [role=switch][aria-checked=true] { padding: 0 1.14rem 0 .3rem; color: white; background: #286651; border-color: #286651; }
+.pz .pz-discussion-status [role=switch][aria-checked=true]::before { inset-inline: auto .2rem; }
+.pz-reply-section { padding: .85rem 1rem; border-radius: .5rem; }
+.pz-student-answer { background: #edf8f1; color: #20533c; }
+.pz-instructor-answer { background: #fff6e6; color: #674712; }
+.pz-followup-section { background: #eef4ff; color: #244e78; }
+.pz-answer-badge { display: grid; place-items: center; min-width: 1.55rem; min-height: 1.55rem; padding-inline: .2rem; border-radius: .3rem; background: #286651; color: white; font-size: .9rem; }
+.pz-instructor-answer .pz-answer-badge { background: #915b09; }
+.pz-unresolved-count { display: block; width: fit-content; margin-top: .3rem; padding: .1rem .4rem; border-radius: .3rem; background: #fff1ce; color: #74400e; font-size: .8rem; font-weight: 600; }
 .pz .pz-reply-like { display: inline-flex; align-items: center; gap: .35rem; margin: .25rem .5rem .25rem 0; }
 .pz-actions { margin:.45rem 0; }
 .pz-form,.pz-response { display:grid; gap:.7rem; }
