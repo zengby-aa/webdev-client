@@ -205,13 +205,6 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                 <FiSearch aria-hidden="true" />
               </label>
             </div>
-            <details className="pz-feed-actions">
-              <summary>Show Actions</summary>
-              <div className="pz-line">
-                <button type="button" onClick={() => { setQuery(""); setFolder(""); setFeedFilter(""); }}>Clear filters</button>
-                <button type="button" onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
-              </div>
-            </details>
             <div className="pz-post-rows">
               {term ? <p className="pz-search-results" role="status">
                 {filtered.length === 1 ? "1 matching post · Enter to open" : filtered.length + " matching posts"}
