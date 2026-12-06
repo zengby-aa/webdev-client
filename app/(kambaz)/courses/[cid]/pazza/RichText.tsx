@@ -11,7 +11,7 @@ import { createElement, useId, useRef, useState, type ReactNode } from "react";
 import { FaBold, FaCode, FaItalic, FaListOl, FaListUl, FaParagraph, FaQuoteLeft, FaRedo, FaStrikethrough, FaUnderline, FaUndo } from "react-icons/fa";
 import { FiCalendar, FiLink, FiMinus, FiType } from "react-icons/fi";
 import type { IconType } from "react-icons";
-import { TbColumnInsertLeft, TbColumnInsertRight, TbColumnRemove, TbRowInsertBottom, TbRowInsertTop, TbRowRemove, TbTable, TbTableOff } from "react-icons/tb";
+import { TbColumnInsertLeft, TbColumnInsertRight, TbColumnRemove, TbRowInsertBottom, TbRowInsertTop, TbRowRemove, TbTableOff } from "react-icons/tb";
 
 export const hasText = (value: string): boolean => /"text"\s*:\s*"[^"]*\S[^"]*"/.test(value);
 
@@ -33,16 +33,41 @@ class ResizableTableView extends TableView {
     handle.title = "Drag to resize table";
     handle.setAttribute("aria-label", "Resize table with arrow keys");
 
+    const tablePosition = () => {
+      const inside = view.state.doc.resolve(view.posAtDOM(this.contentDOM, 0));
+      for (let depth = inside.depth; depth > 0; depth--) {
+        if (inside.node(depth).type.name === "table") return inside.before(depth);
+      }
+    };
+    const outside = this.dom.appendChild(this.dom.ownerDocument.createElement("button"));
+    outside.type = "button";
+    outside.contentEditable = "false";
+    outside.className = "pz-table-outside";
+    outside.title = "Click here, then press Delete to remove the table";
+    outside.setAttribute("aria-label", outside.title);
+    outside.addEventListener("keydown", (event) => {
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
+      const pos = tablePosition();
+      if (pos === undefined) return;
+      const { doc, tr } = view.state;
+      const table = doc.nodeAt(pos);
+      if (!table) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      view.dispatch(tr.delete(pos, pos + table.nodeSize).scrollIntoView());
+      view.focus();
+    });
+
     const resize = (width: number, height: number) => {
-      const { selection, tr } = view.state;
-      if (!(selection instanceof NodeSelection) || view.nodeDOM(selection.from) !== this.dom) return;
-      const pos = selection.from;
+      const pos = tablePosition();
+      if (pos === undefined) return;
+      const { doc, tr } = view.state;
       tr.setNodeMarkup(pos, undefined, {
-        ...selection.node.attrs,
+        ...doc.nodeAt(pos)?.attrs,
         pazzaWidth: Math.round(Math.max(this.table.rows[0]?.cells.length * cellMinWidth || 64, Math.min(1600, width))),
         pazzaHeight: Math.round(Math.max(this.table.rows.length * 24, Math.min(1600, height))),
       });
-      view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)));
+      view.dispatch(tr);
       view.focus();
     };
     handle.addEventListener("keydown", (event) => {
@@ -81,7 +106,7 @@ class ResizableTableView extends TableView {
   }
 
   stopEvent(event: Event) {
-    return event.target instanceof HTMLElement && event.target.classList.contains("pz-table-resize");
+    return event.target instanceof HTMLElement && event.target.matches(".pz-table-resize, .pz-table-outside");
   }
 
   update(node: ProseMirrorNode) {
@@ -308,15 +333,6 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
       options={{ placement: "bottom-start", offset: 8, flip: true, shift: { padding: 8 } }}
       className="pz-table-actions" role="group" aria-label="Edit selected table">
       {[
-        { label: "Select table", icon: TbTable, disabled: activeFormats?.tableSelected, run: () => {
-          const { $from } = editor.state.selection;
-          for (let depth = $from.depth; depth > 0; depth--) {
-            if ($from.node(depth).type.name === "table") {
-              editor.chain().setNodeSelection($from.before(depth)).focus().run();
-              break;
-            }
-          }
-        } },
         { ...tableMenu[0], icon: TbTableOff },
         { label: "Insert row above", icon: TbRowInsertTop, run: () => editor.chain().addRowBefore().focus().run() },
         { label: "Insert row below", icon: TbRowInsertBottom, run: () => editor.chain().addRowAfter().focus().run() },
@@ -324,7 +340,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
         { label: "Insert column left", icon: TbColumnInsertLeft, run: () => editor.chain().addColumnBefore().focus().run() },
         { label: "Insert column right", icon: TbColumnInsertRight, run: () => editor.chain().addColumnAfter().focus().run() },
         { label: "Delete column", icon: TbColumnRemove, disabled: !activeFormats?.canDeleteColumn, run: () => editor.chain().deleteColumn().focus().run() },
-      ].map(({ label, icon: Icon, run, disabled }) =>
+      ].map(({ label, icon: Icon, run, disabled }: { label: string; icon: IconType; run: () => void; disabled?: boolean }) =>
         <button type="button" key={label} title={label} aria-label={label}
           disabled={disabled || (activeFormats?.tableSelected && label !== "Delete table")}
           onMouseDown={(event) => event.preventDefault()} onClick={run}><Icon aria-hidden="true" /></button>)}
