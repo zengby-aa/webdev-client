@@ -233,7 +233,9 @@ function PostForm({ board, post, busy, close, manage, save }: {
   const [audience, setAudience] = useState(post?.audience ?? []);
   const [privatePost, setPrivatePost] = useState(Boolean(post?.audience.length));
   const [submitted, setSubmitted] = useState(false);
-  const recipients = [{ id: "@instructors", name: "Instructors", instructor: true }, ...board.members];
+  const [recipientQuery, setRecipientQuery] = useState("");
+  const recipients = [{ id: "@instructors", name: "All Instructors", instructor: true }, ...board.members];
+  const matches = recipients.filter((person) => person.name.toLowerCase().includes(recipientQuery.trim().toLowerCase()));
   async function submit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
@@ -260,10 +262,31 @@ function PostForm({ board, post, busy, close, manage, save }: {
           <label><input type="radio" name="post-audience" checked={!privatePost} onChange={() => setPrivatePost(false)} /> Entire Class</label>
           <label><input type="radio" name="post-audience" checked={privatePost} onChange={() => setPrivatePost(true)} /> Individual Students/Instructors</label>
         </div>
-        {privatePost && <fieldset className="pz-recipients"><legend>Recipients</legend>
-          <div className="pz-options">{recipients.map((item) => <label key={item.id}><input type="checkbox" checked={audience.includes(item.id)} onChange={() => setAudience(toggle(audience, item.id))} /> {item.name}</label>)}</div>
+        {privatePost && <div className="pz-recipients">
+          {audience.length > 0 && <ul className="pz-options pz-recipient-tags" aria-label="Selected recipients">
+            {audience.map((id) => {
+              const name = recipients.find((person) => person.id === id)?.name ?? "Former course member";
+              return <li key={id}><button type="button" aria-label={"Remove " + name} onClick={() => setAudience(toggle(audience, id))}>{name} ×</button></li>;
+            })}
+          </ul>}
+          <details className="pz-recipient-picker">
+            <summary>Choose recipients</summary>
+            <div className="pz-recipient-menu">
+              <label className="sr-only" htmlFor="pz-recipient-search">Search recipients</label>
+              <input id="pz-recipient-search" type="search" placeholder="Search by name" value={recipientQuery}
+                onChange={(event) => setRecipientQuery(event.target.value)} />
+              <div className="pz-recipient-results" role="group" aria-label="Course recipients">
+                {matches.map((person) => <label key={person.id}>
+                  <input type="checkbox" checked={audience.includes(person.id)} onChange={() => setAudience(toggle(audience, person.id))} />
+                  <span>{person.name}</span>
+                  {person.id !== "@instructors" && <small>{person.instructor ? "Instructor" : "Student"}</small>}
+                </label>)}
+                {!matches.length && <p role="status">No matching recipients.</p>}
+              </div>
+            </div>
+          </details>
           {submitted && !audience.length && <p role="alert">Select at least one recipient.</p>}
-        </fieldset>}
+        </div>}
       </div>
     </div>
     <div className="pz-post-field" role="group" aria-labelledby="pz-post-folders">

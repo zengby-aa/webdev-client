@@ -188,3 +188,13 @@
   .pz-post-field { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .pz-post-buttons { grid-column: 1; }
 }
+
+.pz-recipient-tags { margin-bottom: .45rem; }
+.pz-recipient-tags button { background: #eaf3fe; border-radius: 1rem; }
+.pz-recipient-picker { max-width: 28rem; border: 1px solid var(--edge); border-radius: .45rem; }
+.pz .pz-recipient-picker > summary { padding: .5rem .65rem; color: var(--accent); background: #f5f8fd; border-radius: .45rem; }
+.pz-recipient-menu { padding: .5rem; }
+.pz-recipient-results { max-height: 13rem; overflow-y: auto; margin-top: .35rem; }
+.pz-recipient-results label { display: flex; align-items: center; gap: .5rem; padding: .4rem .3rem; cursor: pointer; }
+.pz-recipient-results label:hover, .pz-recipient-results label:has(input:checked) { background: #eaf3fe; }
+.pz-recipient-results small { margin-left: auto; color: #435b74; }
