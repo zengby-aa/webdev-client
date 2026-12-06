@@ -120,12 +120,13 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
   return <section className="pz" aria-busy={busy}>
     <div className="pz-sticky">
       <header className="pz-header">
-        <div className="pz-brand"><h1>Pazza</h1><span>{board.course}</span></div>
+        <div className="pz-brand"><h1>Pazza</h1></div>
+        <span className="pz-course">{board.course}</span>
         <nav aria-label="Pazza views">
           <button aria-pressed={!manage} onClick={() => { setMode("view"); setSelected(""); }}>Q&amp;A</button>
           {board.user.instructor && <button aria-pressed={manage} onClick={() => setMode("manage")}>Manage Class</button>}
         </nav>
-        <span className="pz-user">{board.user.name}</span>
+        <span className="pz-user"><span className="pz-avatar" aria-hidden="true">{board.user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>{board.user.name}</span>
       </header>
       {!manage && <div className="pz-folders" aria-label="Filter by folder">
         <button aria-pressed={!folder} onClick={() => setFolder("")}>All folders</button>
@@ -144,18 +145,25 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               <button className="pz-primary" onClick={() => setMode("new")}>New Post</button>
               <label><span className="sr-only">Search posts</span><input type="search" placeholder="Search titles or details" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
             </div>
-            <button className="pz-overview" onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
+            <button className="pz-overview" aria-pressed={mode === "view" && !post} onClick={() => { setMode("view"); setSelected(""); }}>Class at a Glance</button>
             {!filtered.length && <p>No matching posts.</p>}
             {[...groups].map(([day, items]) => <details key={day} open>
               <summary>{day}</summary>
               {items.map((item) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
-                <strong>{item.title}</strong><small>{item.instructor ? "Instructor" : "Student"} · {new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}{item.unread && " · Unread"}</small>
+                <span className="pz-item-heading">
+                  <strong>{item.title}</strong>
+                  <time dateTime={item.date} title={stamp(item.date)}>{day === "Today" || day === "Yesterday"
+                    ? new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+                    : new Date(item.date).toLocaleDateString([], { weekday: "short" })}</time>
+                </span>
+                <small><span className="pz-role">{item.instructor ? "Instructor" : "Student"}</span>{item.unread && " · Unread"}</small>
                 <span className="pz-snippet">{richText(item.body)}</span>
               </button>)}
             </details>)}
           </div>}
         </aside>
-        <div className="pz-panel">
+        <div className="pz-reading">
+          <div className="pz-panel">
           {mode === "new" || (mode === "edit" && post) ? <PostForm key={mode + selected} board={board} post={mode === "edit" ? post : undefined} busy={busy}
             manage={() => setMode("manage")} close={() => { setSelected(""); setMode("view"); }}
             save={async (fields) => {
@@ -188,8 +196,14 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
               </section>
             </article> : <>
               <h2>Class at a Glance</h2>
-              <dl className="pz-stats">{stats.map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
+              <div className="pz-glance">
+                <dl className="pz-status-stats">{stats.slice(0, 2).map(([label, count]) =>
+                  <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
+                <dl className="pz-stats">{stats.slice(2).map(([label, count]) =>
+                  <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
+              </div>
             </>}
+          </div>
         </div>
       </div>
     </>}
