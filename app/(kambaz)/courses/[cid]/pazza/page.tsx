@@ -6,6 +6,7 @@ import SignInForm from "../../../account/SignInForm";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { RichContent, RichEditor, hasText, richText } from "./RichText";
+import { postGroup } from "./postGroup";
 import "./pazza.css";
 
 type Member = { id: string; name: string; instructor: boolean };
@@ -14,26 +15,6 @@ type Reply = { id: string; parent: string; kind: string; author: string; name: s
 type Post = { id: string; author: string; name: string; instructor: boolean; title: string; body: string; type: string; audience: string[]; folders: string[]; date: string; views: number; unread: boolean; pinned?: boolean; updatedAt?: string; following?: boolean; replies: Reply[] };
 type Board = { user: Member; course: string; members: Member[]; folders: Folder[]; posts: Post[] };
 type Send = (command: Record<string, unknown>) => Promise<Board | null>;
-function postGroup(value: string) {
-  const date = new Date(value);
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  const monday = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate() - ((day.getDay() + 6) % 7));
-  const start = monday(date);
-  const thisWeek = monday(today);
-  if (+start === +thisWeek) return "This Week";
-  const lastWeek = new Date(thisWeek);
-  lastWeek.setDate(lastWeek.getDate() - 7);
-  if (+start === +lastWeek) return "Last Week";
-  const end = new Date(start);
-  end.setDate(end.getDate() + 6);
-  const short = (day: Date) => day.toLocaleDateString(undefined, { month: "numeric", day: "numeric" });
-  return short(start) + " – " + short(end) + " (" + end.getFullYear() + ")";
-}
-
 const feedFilters = ["Unread", "Updated", "Unresolved", "Following"] as const;
 type FeedFilter = (typeof feedFilters)[number];
 
