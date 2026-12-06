@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FiMessageCircle, FiSearch, FiThumbsUp } from "react-icons/fi";
+import { FiLink2, FiMessageCircle, FiMoreVertical, FiSearch, FiThumbsUp } from "react-icons/fi";
 import SignInForm from "../../../account/SignInForm";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -69,6 +69,11 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.message);
       setBoard(data);
+      const replyAnchor = window.location.hash.slice(1);
+      if (replyAnchor.startsWith("reply-")) {
+        const linkedPost = (data as Board).posts.find((item) => item.replies.some((reply) => "reply-" + reply.id === replyAnchor));
+        if (linkedPost) setSelected(linkedPost.id);
+      }
     }).catch((failure: Error) => {
       if (!controller.signal.aborted) setError(failure.message || "Could not load Pazza.");
     });
@@ -445,13 +450,44 @@ function ReplyEntry({ item, post, send, canEdit, busy, depth = 0 }: {
 }) {
   const [edit, setEdit] = useState(false);
   const [replying, setReplying] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
+  const anchor = "reply-" + item.id;
+  useEffect(() => {
+    if (window.location.hash === "#" + anchor) document.getElementById(anchor)?.scrollIntoView({ block: "center" });
+  }, [anchor]);
   const mutate = (action: string, fields = {}) => send({ ...fields, action, id: post.id, replyId: item.id });
-  return <div className={depth ? "pz-reply pz-nested" : "pz-reply"}>
+  return <div id={anchor} className={depth ? "pz-reply pz-nested" : "pz-reply"}>
+    <div className="pz-reply-header">
     {item.kind === "discussion" && <div className="pz-line pz-discussion-status" data-resolved={Boolean(item.resolved)}>
       <strong>{item.resolved ? "Resolved" : "Unresolved"}</strong>
       {canEdit(item.author) && <button role="switch" aria-label="Mark discussion resolved" aria-checked={Boolean(item.resolved)}
         disabled={busy} onClick={() => void mutate("reply:resolve", { resolved: !item.resolved })}>{item.resolved ? "✓" : "×"}</button>}
     </div>}
+      <div className="pz-line pz-reply-controls">
+        {copyStatus && <small role="status">{copyStatus}</small>}
+        <button type="button" aria-label="Copy reply link" title="Copy reply link" onClick={async () => {
+          const url = new URL(window.location.href);
+          url.hash = anchor;
+          try {
+            await navigator.clipboard.writeText(url.href);
+            setCopyStatus("Link copied");
+          } catch { setCopyStatus("Could not copy link"); }
+        }}><FiLink2 aria-hidden="true" /></button>
+        {canEdit(item.author) && !edit && <details className="pz-reply-menu" onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        }}>
+          <summary aria-label="Reply actions" title="Reply actions"><FiMoreVertical aria-hidden="true" /></summary>
+          <div>
+            <button type="button" onClick={() => { setReplying(false); setEdit(true); }}>Edit</button>
+            <button type="button" disabled={busy} onClick={(event) => {
+              const menu = event.currentTarget.closest("details");
+              if (menu) menu.open = false;
+              if (window.confirm("Delete this response and its nested replies?")) void mutate("reply:delete");
+            }}>Delete</button>
+          </div>
+        </details>}
+      </div>
+    </div>
     <p className="pz-meta"><strong>{item.name}</strong> · <time dateTime={item.date}>{stamp(item.date)}</time></p>
     {edit ? <ResponseForm label="Edit response" initial={item.body} busy={busy} cancel={() => setEdit(false)}
       save={async (body) => { if (!await mutate("reply:edit", { body })) return false; setEdit(false); return true; }} /> :
@@ -459,14 +495,11 @@ function ReplyEntry({ item, post, send, canEdit, busy, depth = 0 }: {
     {item.kind === "discussion" && item.likes !== undefined && <button type="button" className="pz-reply-like" aria-label={`Like discussion, ${item.likes} likes`}
       aria-pressed={Boolean(item.liked)} disabled={busy}
       onClick={() => void mutate("reply:like", { liked: !item.liked })}><FiThumbsUp aria-hidden="true" /> {item.likes}</button>}
-    {canEdit(item.author) && <EntryActions edit={() => setEdit(true)} remove={() => {
-      if (window.confirm("Delete this response and its nested replies?")) void mutate("reply:delete");
-    }} />}
     {item.kind !== "answer" && <>
-      {replying ? <ResponseForm label="Reply" busy={busy} cancel={() => setReplying(false)} save={async (body) => {
+      {!edit && (replying ? <ResponseForm label="Reply" busy={busy} cancel={() => setReplying(false)} save={async (body) => {
         if (!await send({ action: "reply:add", id: post.id, kind: "reply", parent: item.id, body })) return false;
         setReplying(false); return true;
-      }} /> : <button onClick={() => setReplying(true)}>Reply</button>}
+      }} /> : <button onClick={() => setReplying(true)}>Reply</button>)}
       {post.replies.filter((child) => child.parent === item.id).map((child) =>
         <ReplyEntry key={child.id} item={child} post={post} send={send} canEdit={canEdit} busy={busy} depth={depth + 1} />)}
     </>}

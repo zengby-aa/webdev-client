@@ -34,6 +34,13 @@
 .pz-section { border-top:1px solid var(--edge); margin-top:1rem; padding-top:.8rem; }
 .pz-reply { border-left:2px solid var(--edge); padding:.55rem; margin:.5rem 0; }
 .pz-nested { margin-left:.4rem; }
+.pz-reply-header { display: flex; align-items: flex-start; gap: .5rem; }
+.pz-reply-controls { margin-inline-start: auto; justify-content: flex-end; }
+.pz .pz-reply-controls > button, .pz .pz-reply-menu > summary { display: grid; place-items: center; min-width: 2rem; min-height: 2rem; padding: .25rem; color: var(--accent); list-style: none; }
+.pz-reply-menu > summary::-webkit-details-marker { display: none; }
+.pz-reply-menu { position: relative; }
+.pz-reply-menu > div { position: absolute; z-index: 3; inset-inline-end: 0; min-width: 7rem; padding: .25rem; background: white; border: 1px solid var(--edge); border-radius: .4rem; box-shadow: 0 4px 12px #142b4826; }
+.pz .pz-reply-menu button { width: 100%; text-align: left; border-color: transparent; }
 .pz-discussion-status { margin-bottom: .45rem; color: #9e2e28; }
 .pz-discussion-status[data-resolved=true] { color: #236041; }
 .pz .pz-discussion-status [role=switch] { order: -1; min-width: 2rem; padding: .1rem .45rem; border-radius: 1rem; color: inherit; }
