@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import SignInForm from "../../../account/SignInForm";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -115,6 +116,9 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
   ] as const;
   const canEdit = (author: string) => board.user.instructor || board.user.id === author;
   const manage = mode === "manage" && board.user.instructor;
+  const resources = mode === "resources";
+  const statistics = mode === "statistics";
+  const discussion = !manage && !resources && !statistics;
 
   function openPost(item: Post) {
     setSelected(item.id);
@@ -125,21 +129,38 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
   return <section className="pz" aria-busy={busy}>
     <div className="pz-sticky">
       <header className="pz-header">
-        <div className="pz-brand"><h1>Pazza</h1></div>
-        <span className="pz-course">{board.course}</span>
+        <div className="pz-header-identity">
+          <h1>Pazza</h1>
+          <span className="pz-course">{board.course}</span>
+        </div>
         <nav aria-label="Pazza views">
-          <button aria-pressed={!manage} onClick={() => { setMode("view"); setSelected(""); }}>Q&amp;A</button>
+          <button aria-pressed={discussion} onClick={() => { setMode("view"); setSelected(""); }}>Q&amp;A</button>
+          <button aria-pressed={resources} onClick={() => setMode("resources")}>Resources</button>
+          <button aria-pressed={statistics} onClick={() => setMode("statistics")}>Statistics</button>
           {board.user.instructor && <button aria-pressed={manage} onClick={() => setMode("manage")}>Manage Class</button>}
         </nav>
         <span className="pz-user"><span className="pz-avatar" aria-hidden="true">{board.user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>{board.user.name}</span>
       </header>
-      {!manage && <div className="pz-folders" aria-label="Filter by folder">
+      {discussion && <div className="pz-folders" aria-label="Filter by folder">
         <button aria-pressed={!folder} onClick={() => setFolder("")}>All folders</button>
         {board.folders.map((item) => <button key={item.id} aria-pressed={folder === item.id} onClick={() => setFolder(item.id)}>{item.name}</button>)}
       </div>}
     </div>
     {error && <p className="pz-error" role="alert">{error}</p>}
-    {manage ? <ManageFolders folders={board.folders} send={send} busy={busy} /> : <>
+    {manage ? <ManageFolders folders={board.folders} send={send} busy={busy} /> : resources ? (
+      <section className="pz-panel">
+        <h2>Resources</h2>
+        <ul className="pz-resource-links">
+          <li><Link href={"/courses/" + encodeURIComponent(cid) + "/modules"}>Course Modules</Link></li>
+          <li><Link href={"/courses/" + encodeURIComponent(cid) + "/assignments"}>Course Assignments</Link></li>
+        </ul>
+      </section>
+    ) : statistics ? (
+      <section className="pz-panel">
+        <h2>Statistics</h2>
+        <dl className="pz-stats">{stats.map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
+      </section>
+    ) : <>
       <div className={sidebar ? "pz-layout" : "pz-layout pz-wide"}>
         <aside className="pz-feed" aria-label="Post list">
           <div className="pz-toolbar">
