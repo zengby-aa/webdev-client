@@ -1,8 +1,10 @@
 "use client";
 
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { createElement, type ReactNode } from "react";
+import { FaBold, FaCode, FaItalic, FaListOl, FaListUl, FaQuoteLeft, FaRedo, FaUnderline, FaUndo } from "react-icons/fa";
+import { FiMinus } from "react-icons/fi";
 
 export const hasText = (value: string): boolean => /"text"\s*:\s*"[^"]*\S[^"]*"/.test(value);
 
@@ -14,13 +16,59 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
     editorProps: { attributes: { "aria-label": "Details", role: "textbox", "aria-multiline": "true" } },
     onUpdate: ({ editor }) => change(editor.isEmpty ? "" : JSON.stringify(editor.getJSON())),
   });
+  const activeFormats = useEditorState({
+    editor,
+    selector: ({ editor }) => ["bold", "italic", "underline", "bulletList", "orderedList", "blockquote", "codeBlock"]
+      .filter((format) => editor?.isActive(format)),
+  });
+  const format = [
+    { label: "Bold", icon: FaBold, name: "bold", run: () => editor?.chain().focus().toggleBold().run() },
+    { label: "Italic", icon: FaItalic, name: "italic", run: () => editor?.chain().focus().toggleItalic().run() },
+    { label: "Underline", icon: FaUnderline, name: "underline", run: () => editor?.chain().focus().toggleUnderline().run() },
+  ];
+  const insert = [
+    { label: "Quote", icon: FaQuoteLeft, name: "blockquote", run: () => editor?.chain().focus().toggleBlockquote().run() },
+    { label: "Code block", icon: FaCode, name: "codeBlock", run: () => editor?.chain().focus().toggleCodeBlock().run() },
+    { label: "Divider", icon: FiMinus, run: () => editor?.chain().focus().setHorizontalRule().run() },
+  ];
+  const groups = [
+    format,
+    [
+      { label: "Bulleted list", icon: FaListUl, name: "bulletList", run: () => editor?.chain().focus().toggleBulletList().run() },
+      { label: "Numbered list", icon: FaListOl, name: "orderedList", run: () => editor?.chain().focus().toggleOrderedList().run() },
+    ],
+    insert,
+    [
+      { label: "Undo", icon: FaUndo, run: () => editor?.chain().focus().undo().run() },
+      { label: "Redo", icon: FaRedo, run: () => editor?.chain().focus().redo().run() },
+    ],
+  ];
   return <div className="pz-editor">
-    <div className="pz-tools">
-      <button type="button" onClick={() => editor?.chain().focus().toggleBold().run()}><b>Bold</b></button>
-      <button type="button" onClick={() => editor?.chain().focus().toggleItalic().run()}><i>Italic</i></button>
-      <button type="button" onClick={() => editor?.chain().focus().toggleBulletList().run()}>Bullets</button>
-      <button type="button" onClick={() => editor?.chain().focus().toggleOrderedList().run()}>Numbered list</button>
-      <button type="button" onClick={() => editor?.chain().focus().toggleCodeBlock().run()}>Code block</button>
+    <div className="pz-editor-menus" role="group" aria-label="Editor menus">
+      {[{ label: "Insert", items: insert }, { label: "Format", items: format }].map(({ label, items }) =>
+        <details key={label} onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        }}>
+          <summary>{label}</summary>
+          <div className="pz-editor-menu">
+            {items.map((item) => <button key={item.label} type="button" disabled={!editor}
+              onMouseDown={(event) => event.preventDefault()} onClick={(event) => {
+                const menu = event.currentTarget.closest("details");
+                if (menu) menu.open = false;
+                item.run();
+              }}>{item.label}</button>)}
+          </div>
+        </details>)}
+    </div>
+    <div className="pz-tools" role="group" aria-label="Formatting tools">
+      {groups.map((items) => <div className="pz-tool-group" key={items[0].label}>
+        {items.map(({ icon: Icon, label, name, run }) =>
+          <button key={label} type="button" title={label} aria-label={label}
+            aria-pressed={name ? Boolean(activeFormats?.includes(name)) : undefined}
+            disabled={!editor} onMouseDown={(event) => event.preventDefault()} onClick={run}>
+            <Icon aria-hidden="true" />
+          </button>)}
+      </div>)}
     </div>
     <EditorContent editor={editor} />
   </div>;
@@ -43,8 +91,10 @@ function renderNode(node: RichNode, key = 0): ReactNode {
 }
 
 export function RichContent({ value }: { value: string }) {
-  try { return <div className="pz-rich">{renderNode(JSON.parse(value))}</div>; }
+  let node: RichNode;
+  try { node = JSON.parse(value); }
   catch { return <p className="pz-plain">{value}</p>; }
+  return <div className="pz-rich">{renderNode(node)}</div>;
 }
 
 export function richText(value: string): string {

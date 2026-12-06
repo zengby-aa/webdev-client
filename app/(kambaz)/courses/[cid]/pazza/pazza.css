@@ -36,8 +36,20 @@
 .pz legend { padding:0 .3rem; font-weight:650; }
 .pz-options label { font-weight:400; }
 .pz-editor { border:1px solid var(--edge); border-radius:.4rem; }
-.pz-tools { background:#f0f5fb; padding:.4rem; }
+.pz-editor-menus, .pz .pz-tools { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; padding: .25rem .4rem; background: #f0f5fb; border-bottom: 1px solid var(--edge); }
+.pz-editor-menus { border-radius: .4rem .4rem 0 0; }
+.pz-editor-menus details { position: relative; }
+.pz-editor-menus summary { list-style: none; padding: .2rem .55rem; font-size: .9rem; }
+.pz-editor-menus summary::-webkit-details-marker { display: none; }
+.pz-editor-menu { position: absolute; z-index: 2; top: 100%; left: 0; min-width: 8rem; padding: .25rem; background: white; border: 1px solid var(--edge); border-radius: .35rem; box-shadow: 0 4px 12px #142b4826; }
+.pz .pz-editor-menu button { display: block; width: 100%; border-color: transparent; text-align: left; }
+.pz-tool-group { display: flex; gap: .15rem; padding-inline: .25rem; }
+.pz-tool-group + .pz-tool-group { border-inline-start: 1px solid var(--edge); }
+.pz .pz-tool-group button { display: grid; place-items: center; min-width: 2rem; min-height: 2rem; padding: .25rem; border-color: transparent; background: transparent; }
+.pz .pz-tool-group button:hover, .pz .pz-editor-menu button:hover { background: #dceafb; }
+.pz .pz-tool-group button[aria-pressed=true] { background: #d1e3f8; color: #173960; }
 .pz-editor .tiptap { min-height:6rem; padding:.6rem; }
+.pz-post-value > .pz-editor .tiptap { min-height: 10rem; }
 .pz-stats { margin:0; }
 .pz-stats { margin:0; }
 .pz-stats { margin:0; }
