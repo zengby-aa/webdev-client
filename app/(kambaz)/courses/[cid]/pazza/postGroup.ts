@@ -14,5 +14,9 @@ export function postGroup(value: string, today = new Date()) {
   const end = new Date(start);
   end.setDate(end.getDate() + 6);
   const short = (day: Date) => day.toLocaleDateString("en-US", { month: "numeric", day: "numeric" });
-  return short(start) + " – " + short(end) + " (" + end.getFullYear() + ")";
+  return `Week ${short(start)} - ${short(end)} (${end.getFullYear()})`;
+}
+
+export function postGroupLabel(group: string) {
+  return group.replace(/ \(\d{4}\)$/, "");
 }

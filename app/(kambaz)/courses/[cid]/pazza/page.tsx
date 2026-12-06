@@ -6,7 +6,7 @@ import SignInForm from "../../../account/SignInForm";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { RichContent, RichEditor, hasText, richText } from "./RichText";
-import { postGroup } from "./postGroup";
+import { postGroup, postGroupLabel } from "./postGroup";
 import "./pazza.css";
 
 type Member = { id: string; name: string; instructor: boolean };
@@ -210,7 +210,7 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                 {(folder || feedFilter) && " · Current filters applied"}
               </p> : !filtered.length && <p>No matching posts.</p>}
               {postGroups.map(([day, items]) => <details className="pz-post-group" key={day} open>
-                <summary>{day}</summary>
+                <summary>{postGroupLabel(day)}</summary>
                 {items.map(({ post: item, preview }) => <button className="pz-item" aria-pressed={item.id === selected && mode === "view"} key={item.id} disabled={busy} onClick={() => openPost(item)}>
                   <span className="pz-item-heading">
                     <span className="pz-item-title">
@@ -220,7 +220,9 @@ function Pazza({ cid, onSignedIn }: { cid: string; onSignedIn: () => void }) {
                     </span>
                     <time dateTime={item.date} title={stamp(item.date)}>{day === "Today" || day === "Yesterday"
                       ? new Date(item.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-                      : new Date(item.date).toLocaleDateString([], day === "Pinned" ? { month: "short", day: "numeric" } : { weekday: "short" })}</time>
+                      : day.startsWith("Week ")
+                        ? new Date(item.date).toLocaleDateString("en-US", { month: "numeric", day: "numeric", year: "2-digit" })
+                        : new Date(item.date).toLocaleDateString([], day === "Pinned" ? { month: "short", day: "numeric" } : { weekday: "short" })}</time>
                   </span>
                   <span className="pz-snippet">{highlightMatch(preview, term)}</span>
                 </button>)}
@@ -312,6 +314,10 @@ function PostForm({ board, post, busy, close, manage, save }: {
         </label>
         <label><input type="radio" name="post-type" checked={type === "note"} onChange={() => setType("note")} />
           <span>Note<small>Share information</small></span>
+        </label>
+        <label>
+          <input type="radio" name="post-type" disabled />
+          <span>Poll / In-Class Response<small>Unavailable</small></span>
         </label>
       </div>
     </div>
