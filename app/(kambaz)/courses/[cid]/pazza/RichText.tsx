@@ -5,7 +5,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
 import { createElement, useId, useRef, useState, type ReactNode } from "react";
 import { FaBold, FaCode, FaItalic, FaListOl, FaListUl, FaParagraph, FaQuoteLeft, FaRedo, FaStrikethrough, FaUnderline, FaUndo } from "react-icons/fa";
-import { FiCalendar, FiGrid, FiLink, FiMinus, FiType } from "react-icons/fi";
+import { FiCalendar, FiLink, FiMinus, FiType } from "react-icons/fi";
 import type { IconType } from "react-icons";
 
 export const hasText = (value: string): boolean => /"text"\s*:\s*"[^"]*\S[^"]*"/.test(value);
@@ -22,6 +22,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
   const linkDialog = useRef<HTMLDialogElement>(null);
   const linkLabel = useId();
   const [link, setLink] = useState({ url: "", text: "", error: false });
+  const [tableSize, setTableSize] = useState({ rows: 0, cols: 0 });
   const editor = useEditor({
     extensions: [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false } }), TableKit],
     content: initial ? JSON.parse(initial) : undefined,
@@ -52,8 +53,11 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
   });
   const activeFormats = useEditorState({
     editor,
-    selector: ({ editor }) => ["bold", "italic", "underline", "bulletList", "orderedList", "blockquote", "codeBlock", "table"]
-      .filter((format) => editor?.isActive(format)),
+    selector: ({ editor }) => ({
+      marks: ["bold", "italic", "underline", "bulletList", "orderedList", "blockquote", "codeBlock"]
+        .filter((format) => editor?.isActive(format)),
+      canDeleteTable: editor?.can().deleteTable() ?? false,
+    }),
   });
   const format = [
     { label: "Bold", icon: FaBold, name: "bold", run: () => editor?.chain().focus().toggleBold().run() },
@@ -112,14 +116,9 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
     } },
     insert[2],
   ];
-  const inTable = Boolean(activeFormats?.includes("table"));
   const tableMenu = [
-    { label: "Insert 3 × 3 table", icon: FiGrid, disabled: inTable, run: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
-    { label: "Add row below", icon: FiGrid, disabled: !inTable, run: () => editor?.chain().focus().addRowAfter().run() },
-    { label: "Add column after", icon: FiGrid, disabled: !inTable, run: () => editor?.chain().focus().addColumnAfter().run() },
-    { label: "Delete row", icon: FiMinus, disabled: !inTable, run: () => editor?.chain().focus().deleteRow().run() },
-    { label: "Delete column", icon: FiMinus, disabled: !inTable, run: () => editor?.chain().focus().deleteColumn().run() },
-    { label: "Delete table", icon: FiMinus, disabled: !inTable, run: () => editor?.chain().focus().deleteTable().run() },
+    { label: "Delete table", icon: FiMinus, disabled: !activeFormats?.canDeleteTable,
+      run: () => { if (editor?.commands.deleteTable()) editor.commands.focus(); } },
   ];
   const menuButton = ({ icon: Icon, label, run, disabled }: { label: string; icon?: IconType; run: () => void; disabled?: boolean }) =>
     <button key={label} type="button" disabled={!editor || disabled}
@@ -136,6 +135,36 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
         }}>
           <summary>{label}</summary>
           <div className="pz-editor-menu">
+            {label === "Table" && <div className="pz-table-picker">
+              <div className="pz-table-grid" role="group" aria-label="Table dimensions"
+                onMouseLeave={() => setTableSize({ rows: 0, cols: 0 })}>
+                {Array.from({ length: 64 }, (_, index) => {
+                  const rows = Math.floor(index / 8) + 1;
+                  const cols = index % 8 + 1;
+                  return <button key={index} type="button" aria-label={`Insert table with ${rows} rows and ${cols} columns`}
+                    data-highlighted={rows <= tableSize.rows && cols <= tableSize.cols}
+                    tabIndex={index === 0 ? 0 : -1} disabled={!editor || activeFormats?.canDeleteTable}
+                    onMouseEnter={() => setTableSize({ rows, cols })}
+                    onFocus={() => setTableSize({ rows, cols })}
+                    onKeyDown={(event) => {
+                      const offsets: Record<string, number> = { ArrowLeft: cols > 1 ? -1 : 0, ArrowRight: cols < 8 ? 1 : 0,
+                        ArrowUp: rows > 1 ? -8 : 0, ArrowDown: rows < 8 ? 8 : 0 };
+                      if (!Object.hasOwn(offsets, event.key)) return;
+                      event.preventDefault();
+                      (event.currentTarget.parentElement?.children[index + offsets[event.key]] as HTMLButtonElement | undefined)?.focus();
+                    }}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      if (!editor?.commands.insertTable({ rows, cols, withHeaderRow: true })) return;
+                      const menu = event.currentTarget.closest("details");
+                      if (menu) menu.open = false;
+                      setTableSize({ rows: 0, cols: 0 });
+                      editor.commands.focus();
+                    }} />;
+                })}
+              </div>
+              <div className="pz-table-size">{tableSize.rows} × {tableSize.cols}</div>
+            </div>}
             {items.map(menuButton)}
             {label === "Insert" && <>
               <details className="pz-editor-submenu">
@@ -163,7 +192,7 @@ export function RichEditor({ initial, change }: { initial: string; change: (valu
       {groups.map((items) => <div className="pz-tool-group" key={items[0].label}>
         {items.map(({ icon: Icon, label, name, run }) =>
           <button key={label} type="button" title={label} aria-label={label}
-            aria-pressed={name ? Boolean(activeFormats?.includes(name)) : undefined}
+            aria-pressed={name ? Boolean(activeFormats?.marks.includes(name)) : undefined}
             disabled={!editor} onMouseDown={(event) => event.preventDefault()} onClick={run}>
             <Icon aria-hidden="true" />
           </button>)}

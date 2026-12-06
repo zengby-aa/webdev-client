@@ -59,6 +59,11 @@
 .pz-editor-submenu { border-block: 1px solid var(--edge); padding: .2rem 0; }
 .pz-editor-submenu > button { padding-inline-start: 1.1rem; }
 .pz-editor-symbols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pz-table-picker { padding: .35rem; }
+.pz-table-grid { display: grid; grid-template-columns: repeat(8, 1.25rem); gap: 2px; }
+.pz .pz-table-grid button { height: 1.25rem; padding: 0; border: 1px solid var(--edge); border-radius: .12rem; }
+.pz .pz-table-grid button[data-highlighted=true] { background: #cce2fb; border-color: #7ba7d7; }
+.pz-table-size { text-align: center; padding-top: .25rem; color: #435b74; }
 .pz .pz-editor-symbols button { justify-content: center; padding-inline: .25rem; }
 .pz-tool-group { display: flex; gap: .15rem; padding-inline: .25rem; }
 .pz-tool-group + .pz-tool-group { border-inline-start: 1px solid var(--edge); }
